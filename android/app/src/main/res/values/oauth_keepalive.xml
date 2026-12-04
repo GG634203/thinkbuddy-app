@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oauth_keepalive_channel">Sign-in keep-alive</string>
+    <string name="oauth_keepalive_title">Waiting for the browser to finish signing in</string>
+</resources>

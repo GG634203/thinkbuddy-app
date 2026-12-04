@@ -1,3 +1,4 @@
+import '../../../core/branding/app_brand.dart';
 import '../../update/widgets/update_settings_section.dart';
 import 'dart:io';
 import 'package:Kelivo/theme/app_font_weights.dart';
@@ -451,7 +452,7 @@ class _AboutPageState extends State<AboutPage> {
                             behavior: HitTestBehavior.opaque,
                             onTap: _onAppNameTap,
                             child: Text(
-                              'Kelivo',
+                              AppBrand.appName,
                               key: const ValueKey('about-page-app-name'),
                               style: TextStyle(
                                 fontSize: 16,
@@ -492,7 +493,7 @@ class _AboutPageState extends State<AboutPage> {
 
           const SizedBox(height: 12),
 
-          const UpdateSettingsSection(),
+          if (AppBrand.appUpdatesEnabled) const UpdateSettingsSection(),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),

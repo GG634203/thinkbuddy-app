@@ -133,7 +133,7 @@ class ContextAssemblyPreview {
     return ContextAssemblyPreview(
       apiMessages: apiMessages,
       referenceText: references.join('\n\n'),
-      systemText: content([ContextSource.systemPrompt]),
+      systemText: content([ContextSource.systemPrompt, ContextSource.persona]),
       injectionsText: content([ContextSource.instructionInjection]),
       historyText: content([
         ContextSource.chatHistory,

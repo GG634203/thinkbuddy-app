@@ -771,6 +771,31 @@ void main() {
       );
     });
 
+    test('accepts the ThinkBuddy OAuth provider row', () {
+      final provider = <String, Object?>{
+        'id': 'thinkbuddy',
+        'name': 'ThinkBuddy',
+        'apiKey': '',
+        'baseUrl': 'https://tokengine.hanyoai.com/v1',
+        'enabled': true,
+        'oauthProvider': 'thinkbuddy',
+        'oauthCredentials': <String, Object?>{
+          'accessToken': 'access',
+          'refreshToken': 'refresh',
+          'expiresAt': '2026-12-03T10:00:00.000Z',
+          'sessionId': 'session',
+          'requiresLogin': false,
+        },
+      };
+      final snapshot = BusinessSettingsRouter.normalizeAndRoute({
+        'provider_configs_v1': jsonEncode({'thinkbuddy': provider}),
+      });
+      final exported = BusinessSettingsRouter.exportSnapshot(snapshot);
+      final providers =
+          jsonDecode(exported['provider_configs_v1']! as String) as Map;
+      expect(providers['thinkbuddy'], provider);
+    });
+
     test('rejects entity fields that runtime models cannot decode', () {
       final invalidBySourceKey = <String, Object>{
         'assistants_v1': [

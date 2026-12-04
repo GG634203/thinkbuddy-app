@@ -1,4 +1,5 @@
-import 'package:Kelivo/desktop/desktop_settings_page.dart'
+
+ import 'package:Kelivo/desktop/desktop_settings_page.dart'
     show DesktopProviderDetailPane;
 import 'package:Kelivo/features/provider/pages/provider_network_page.dart';
 import 'package:Kelivo/features/provider/pages/provider_custom_request_page.dart';
@@ -370,7 +371,7 @@ void main() {
   );
 
   testWidgets(
-    'account login is the fourth add tab and offers all four providers',
+    'add provider sheet offers only the OpenAI form in the ThinkBuddy build',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -396,21 +397,12 @@ void main() {
       await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       expect(find.text('OpenAI'), findsWidgets);
-      await tester.tap(find.text('Accounts'));
-      await tester.pumpAndSettle();
-      expect(find.text('ChatGPT'), findsOneWidget);
-      expect(find.text('Grok'), findsOneWidget);
-      expect(find.text('Kimi Code'), findsNWidgets(2));
-      expect(
-        find.descendant(
-          of: find.byType(OAuthLoginPanel),
-          matching: find.text('Claude'),
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Log in'), findsNWidgets(4));
-      expect(find.text('Use device code'), findsNothing);
-      expect(find.text('API Key'), findsNothing);
+      // Every other provider tab, including account login, is hidden.
+      expect(find.text('Google'), findsNothing);
+      expect(find.text('Claude'), findsNothing);
+      expect(find.text('Accounts'), findsNothing);
+      expect(find.byType(OAuthLoginPanel), findsNothing);
+      expect(find.text('API Key'), findsWidgets);
       expect(tester.takeException(), isNull);
       await snapshot(tester, key, 'oauth-add-accounts');
     },

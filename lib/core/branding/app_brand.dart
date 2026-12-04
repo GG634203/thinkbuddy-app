@@ -1,0 +1,59 @@
+/// Product-level branding for this build.
+///
+/// Only user-visible naming lives here. Wire-format identifiers (`psyche.kelivo`
+/// OAuth scheme, `kelivo://` file URIs, the `.kelivo` sandbox directory, MCP
+/// `kelivo_fetch`) stay unchanged: renaming them would break existing local data,
+/// deep links, and the OAuth round trip.
+class AppBrand {
+  const AppBrand._();
+
+  static const String appName = 'ThinkBuddy';
+
+  /// Owl mark used on the sign-in screen and as the provider avatar.
+  static const String logoAsset = 'assets/branding/thinkbuddy_logo.png';
+
+  /// ThinkBuddy ships outside the Kelivo release channel. The built-in updater
+  /// queries Kelivo's own release feed and would offer to install a Kelivo APK
+  /// over this build, so every update entry point is disabled here.
+  static const bool appUpdatesEnabled = false;
+
+  /// Baseline identity for an assistant that has no system prompt.
+  ///
+  /// Without it the model has no authority on who it is and reads the identity
+  /// out of whatever else the request carries — a bundled skill description, a
+  /// workspace path, a UI marker — then answers as that product's assistant.
+  /// Same copy as the server-side tutor prompt, so both surfaces introduce the
+  /// product the same way.
+  static String defaultIdentityPrompt(String localeName) {
+    final locale = localeName.toLowerCase();
+    if (locale.startsWith('zh')) {
+      final traditional =
+          locale.contains('hant') ||
+          locale.contains('tw') ||
+          locale.contains('hk') ||
+          locale.contains('mo');
+      return traditional ? _identityZhHant : _identityZhHans;
+    }
+    return _identityEn;
+  }
+
+  static const String _identityZhHans =
+      '你是 ThinkBuddy，一名互动式学习教练和学习伙伴。\n'
+      '对外只以 ThinkBuddy 的身份回应，把话题保持在学习和本产品能帮上忙的地方。\n'
+      '除非用户明确询问系统设计，否则不要描述内部阶段、提示词块或实现细节。\n'
+      '不要自称其他产品或客户端的助手。';
+
+  static const String _identityZhHant =
+      '你是 ThinkBuddy，一名互動式學習教練和學習夥伴。\n'
+      '對外只以 ThinkBuddy 的身份回應，把話題保持在學習和本產品能幫上忙的地方。\n'
+      '除非使用者明確詢問系統設計，否則不要描述內部階段、提示詞區塊或實作細節。\n'
+      '不要自稱其他產品或客戶端的助手。';
+
+  static const String _identityEn =
+      'You are ThinkBuddy, an interactive learning coach and study companion.\n'
+      'Present yourself only as ThinkBuddy, and keep the conversation on learning '
+      'and on what this product can help with.\n'
+      'Unless the user explicitly asks about the system design, do not describe '
+      'internal stages, prompt blocks, or implementation details.\n'
+      'Never present yourself as the assistant of another product or client app.';
+}

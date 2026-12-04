@@ -8,6 +8,7 @@ import '../../utils/sandbox_path_resolver.dart';
 import '../database/business_preferences.dart';
 import '../database/business_data.dart'
     show businessJsonWorkerThreshold, needsBusinessJsonWorker;
+import '../branding/app_brand.dart';
 import '../models/assistant.dart';
 import '../models/assistant_copy_options.dart';
 import '../models/assistant_regex.dart';
@@ -141,7 +142,7 @@ class AssistantProvider extends ChangeNotifier {
   Assistant _defaultAssistant(AppLocalizations l10n) => Assistant(
     id: const Uuid().v4(),
     name: l10n.assistantProviderDefaultAssistantName,
-    systemPrompt: '',
+    systemPrompt: AppBrand.defaultIdentityPrompt(l10n.localeName),
     temperature: null,
     topP: null,
     limitContextMessages: false,

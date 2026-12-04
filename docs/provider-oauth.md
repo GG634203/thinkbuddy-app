@@ -2,6 +2,8 @@
 
 入口：设置 → 供应商 → 添加 → 账号登录。支持 ChatGPT（Codex）、Grok、Kimi Code、Claude。账号登录后会同步可用模型，也可以在账号详情手动同步、刷新用量。
 
+> **ThinkBuddy 构建**：本分支只对外提供 ThinkBuddy（Tokengine 平台）账号，登录是进入应用的前置条件；其余供应商入口仅在代码中保留、界面隐藏。见文末「ThinkBuddy 账号」一节。
+
 ## 登录与请求
 
 | 供应商 | 登录方式 | 聊天与模型 | 额度 |
@@ -10,6 +12,8 @@
 | Grok | xAI 设备码 | xAI Responses | Grok CLI 周额度或统一计费月额度 |
 | Kimi Code | Kimi 设备码 | 根据模型目录声明选择 Messages 或 Chat Completions | Kimi Code 总体用量及各限制窗口 |
 | Claude | 浏览器 PKCE，支持粘贴授权码或完整回调链接 | Anthropic Messages，保留签名思考与工具续轮 | 五小时、周用量、各模型周窗口和额外美元用量 |
+| ThinkBuddy | 浏览器 PKCE（回环回调） | OpenAI 兼容 `/v1/chat/completions`，使用业务令牌 | 账号余额（设置 → 账号） |
+
 
 ChatGPT 默认使用浏览器授权，保留已注册的 `http://localhost:1455/auth/callback`。手机使用系统授权浏览器和临时本机监听；收到匹配的授权回调后，再通过 Kelivo 原生回调返回应用。授权码只在本机接收，返回应用的 URI 不携带授权码。取消、超时或完成后关闭监听，原生授权会话按标识取消，避免旧请求取消其他授权。
 
@@ -101,3 +105,58 @@ flutter test --no-pub --concurrency=2
 ```
 
 重点覆盖：设备码轮询和取消、令牌轮换、并发续期、退出时仍在进行的请求、设置备份恢复、Codex/Kimi 请求约束、账号页面布局和失效恢复提示。
+
+## ThinkBuddy 账号（Tokengine 平台）
+
+本构建把供应商体系收缩为单一账号：进入应用先登录，登录成功后写入唯一供应商 `thinkbuddy`、同步中继模型目录，并按目录选择默认模型——优先目录里第一个 DeepSeek 文生文模型，其次目录第一个，只有目录为空（或同步失败）才回退硬编码的 `deepseek-ai/DeepSeek-V4-Flash-0731`。已登录用户启动时同样会同步目录：当前模型已不在目录中则按上述规则改选，仍在目录中的选择不会被覆盖。
+
+### 协议
+
+- OAuth 2.0 授权码 + PKCE（S256），RFC 8252 回环回调。授权地址 `https://tokengine.hanyoai.com/oauth/authorize`，令牌地址 `https://tokengine.hanyoai.com/oauth/token`，scope `openid relay`。
+- 授权链接附带 `machine_id`（本机持久 UUID，键名 `tokengine_machine_id`）、`auth_type=local`、`login_channel=native_desktop`。
+- 手机端沿用现有回环加原生回调：平台把浏览器重定向到 `http://127.0.0.1:<随机端口>/authorize`，应用内监听校验 `state` 后跳转 `psyche.kelivo://mcp-oauth-callback/authorize`，授权码只留在本机连接上。
+- 续期使用 `grant_type=refresh_token`，附加 `scope` 与 `machine_id`；平台不轮换 refresh_token。
+- 退出登录调用 `POST /oauth/revoke`（尽力而为），随后清除本地凭证；`machine_id` 保留，便于平台按设备吊销。
+
+### 双层凭证
+
+| 凭证 | 用途 |
+| --- | --- |
+| `access_token` / `refresh_token` | 登录态与续期，只用于 `/oauth/*` |
+| `token`（`sk-...`） | 业务令牌，聊天请求与 `/v1/models` 使用 |
+
+业务令牌保存在 `ProviderOAuthCredentials.apiToken`，请求时通过 `requestToken` 注入，`ProviderOAuthService._forRequest` 用它填充 `apiKey`；`access_token` 不进入聊天请求。
+
+### 模型与错误
+
+- `/v1/models` 是唯一名单来源；`model_type` 为 1（缺失或 0 同样视为文生文）才进入模型选择器，2/3/6/7（图像、视频、语音）与 4（重排序）被丢弃。
+- 目录拉取失败不阻断登录；此时回退内置默认模型并写入配置，保证登录后仍可直接对话。
+- 回复底部不显示额度窗口；余额与套餐在「设置 → 账号」读取 `/oauth/userinfo`。
+
+### 客户端标识
+
+`tokengineClientId` 默认 `edubuddy-desktop`（平台已注册）。平台注册移动端客户端后用
+`--dart-define=TOKENGINE_CLIENT_ID=thinkbuddy-mobile` 打包即可切换，无需改代码。
+若平台返回 `error=unauthorized_client`，说明当前 `client_id` 未注册或回调地址未在白名单（需允许 `http://127.0.0.1:*`）。
+
+### 界面收缩
+
+- 供应商列表只显示 ThinkBuddy 一行；添加供应商只保留 OpenAI 表单。
+- 首次启动不再预置 KelivoIN / Tensdaq / SiliconFlow / Aihubmix。
+- 登录前置由 `AuthGate` 控制，未登录只显示登录页。
+
+### 代码位置
+
+- `lib/core/services/auth/tokengine_oauth_adapter.dart`：授权、换令牌、续期、目录与账号信息。
+- `lib/core/services/auth/tokengine_auth_service.dart`：登录状态机、写入供应商、默认模型、退出登录。
+- `lib/core/services/auth/tokengine_device_id.dart`：`machine_id` 持久化。
+- `lib/features/auth/`：登录页与 `AuthGate`。
+- `lib/features/settings/pages/account_page.dart`：账号页（手机号、余额、退出登录）。
+
+
+### 浏览器回退与诊断
+
+- 没有 Custom Tabs 服务的设备（部分国产 ROM、精简系统）不再直接失败：`OAuthHandler.launchBrowser()` 退回 `ACTION_VIEW` 打开系统浏览器，回调链路不变（回环 → `psyche.kelivo://mcp-oauth-callback/authorize`）。`AndroidManifest.xml` 的 `<queries>` 声明了带 `BROWSABLE` 的 https `VIEW`，否则 Android 11+ 解析不到浏览器。
+- 原生错误码（`no_browser` / `browser_error` / `invalid_callback`）经 `OAuthCallbackException.code` 透传到 `ProviderOAuthException.code`；登录页在错误文案下方固定显示一行诊断信息，格式为 `阶段 · 错误码 · [HTTP 状态] · 说明`，例如 `browserAuthorization · server_error · failed to store code`。同时写入一行 logcat：`ThinkBuddy sign-in failed: ...`。
+- 业务令牌优先取换码响应的 `token`，其次取 `GET /oauth/userinfo` 的 `ai_token`；userinfo 调用失败不阻断登录（规范里它是可选项）。两处都没有令牌时登录失败并给出 `missing_relay_token`，避免「登录成功但聊天 401」。
+

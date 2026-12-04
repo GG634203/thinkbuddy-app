@@ -1,0 +1,3 @@
+# Checksum lists are consumed by POSIX shell scripts, which treat the trailing
+# carriage return of a CRLF line as part of the file name.
+tool/proot_checksums.txt text eol=lf

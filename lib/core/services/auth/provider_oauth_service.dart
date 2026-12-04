@@ -60,6 +60,10 @@ class ProviderOAuthService extends ChangeNotifier {
   void unbind(SettingsProvider settings) {
     if (identical(settings, _settings)) {
       _login?.cancel();
+      // A sign-in that was still running leaves _login set until its finally
+      // block wins the race. Clearing it here keeps the next login() from
+      // throwing denied for a session nobody is running any more.
+      _login = null;
       _settings = null;
       _usage.clear();
       _claudeRenewals.clear();
@@ -351,7 +355,9 @@ class ProviderOAuthService extends ChangeNotifier {
   }
 
   ProviderConfig _forRequest(ProviderConfig config) => config.copyWith(
-    apiKey: config.oauthCredentials!.accessToken,
+    // Providers that issue a relay token (ThinkBuddy) chat with it; everyone
+    // else keeps using the OAuth bearer.
+    apiKey: config.oauthCredentials!.requestToken,
     baseUrl: config.oauthProvider!.baseUrl,
     useResponseApi: config.oauthProvider!.usesResponsesApi,
     providerType: config.oauthProvider == OAuthProvider.claude
@@ -981,6 +987,9 @@ ReasoningSpecOverride? oauthDiscoveredReasoning(
         'dialect': ReasoningDialect.anthropicBudget.name,
         'canDisable': !required,
       });
+    case OAuthProvider.thinkbuddy:
+      // The relay advertises no reasoning controls, so the catalog default stands.
+      return null;
   }
 }
 

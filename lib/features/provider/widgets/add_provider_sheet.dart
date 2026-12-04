@@ -39,7 +39,9 @@ class _AddProviderSheet extends StatefulWidget {
 
 class _AddProviderSheetState extends State<_AddProviderSheet>
     with SingleTickerProviderStateMixin {
-  late final TabController _tab = TabController(length: 4, vsync: this);
+  // Only the OpenAI form is offered in this build; the other provider tabs stay
+  // in the code base but are never shown.
+  late final TabController _tab = TabController(length: 1, vsync: this);
 
   @override
   void initState() {
@@ -563,10 +565,7 @@ class _AddProviderSheetState extends State<_AddProviderSheet>
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _SegTabBar(
-                  controller: _tab,
-                  tabs: ['OpenAI', 'Google', 'Claude', l10n.oauthAccountsTab],
-                ),
+                child: _SegTabBar(controller: _tab, tabs: const ['OpenAI']),
               ),
               const SizedBox(height: 12),
               Expanded(

@@ -426,6 +426,7 @@ class _OAuthLoginPanelState extends State<OAuthLoginPanel> {
                               OAuthProvider.grok => 'xAI',
                               OAuthProvider.kimi => 'Kimi Code',
                               OAuthProvider.claude => 'Claude Code',
+                              OAuthProvider.thinkbuddy => 'Tokengine',
                             },
                             style: TextStyle(
                               fontSize: 12,

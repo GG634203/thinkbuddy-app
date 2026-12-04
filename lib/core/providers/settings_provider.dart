@@ -9,6 +9,7 @@ import '../models/native_compaction.dart';
 import '../../l10n/app_language.dart';
 import '../models/compression_config.dart';
 import '../services/auth/provider_oauth_service.dart';
+import '../services/auth/tokengine_auth_service.dart';
 import '../models/mobile_background_settings.dart';
 import '../models/sidebar_layout.dart';
 import 'package:flutter/foundation.dart';
@@ -765,6 +766,7 @@ class SettingsProvider extends ChangeNotifier {
       refreshBalanceAfterReply,
     );
     ProviderOAuthService.instance.bind(this);
+    TokengineSession.instance.bind(this);
     _appLocaleTag = _readAppLocaleTag(_preferences);
     _loaded = _load();
   }
@@ -1692,18 +1694,8 @@ class SettingsProvider extends ChangeNotifier {
     }
     _backupEncryptionEnabled =
         prefs.getBool(_backupEncryptionEnabledKey) ?? false;
-    if (_providerConfigs.isEmpty) {
-      // Seed a couple of sensible defaults on first launch, but do not recreate
-      // providers implicitly during later reads (e.g., when switching chats).
-      ensureProviderConfig('KelivoIN', defaultName: 'KelivoIN');
-      ensureProviderConfig('Tensdaq', defaultName: 'Tensdaq');
-      ensureProviderConfig('SiliconFlow', defaultName: 'SiliconFlow');
-      ensureProviderConfig('AIhubmix', defaultName: 'AIhubmix');
-      final seededConfigs = _providerConfigs.map(
-        (key, config) => MapEntry(key, config.toJson()),
-      );
-      await prefs.setString(_providerConfigsKey, jsonEncode(seededConfigs));
-    }
+    // This build ships without preset providers: sign-in creates the ThinkBuddy
+    // account, and it stays the only provider, so nothing is seeded here.
 
     final kelivo = _providerConfigs['KelivoIN'];
     final kelivoHost = Uri.tryParse(kelivo?.baseUrl ?? '')?.host.toLowerCase();
@@ -3576,6 +3568,7 @@ class SettingsProvider extends ChangeNotifier {
     _balanceRefresh?.dispose();
     _backupEncryptionPassword = null;
     ProviderOAuthService.instance.unbind(this);
+    TokengineSession.instance.unbind(this);
     _toolSchemaOverridePersistTimer?.cancel();
     _toolSchemaOverridePersistTimer = null;
     if (_toolSchemaOverridePersistDirty) {

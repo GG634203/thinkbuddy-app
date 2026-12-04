@@ -28,6 +28,7 @@ import '../../../features/workspace/widgets/environment/environment_status_chip.
 import '../../../features/workspace/workspace_navigation.dart';
 import '../../../theme/design_tokens.dart';
 import 'chat_input_bar.dart';
+import 'persona_chip.dart';
 import 'model_icon.dart';
 import '../../chat/widgets/context_operations_panel.dart';
 
@@ -330,6 +331,15 @@ class ChatInputSection extends StatelessWidget {
               onTap: () => WorkspaceNavigation.openEnvironmentPage(context),
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.xxs,
+            AppSpacing.sm,
+            0,
+          ),
+          child: PersonaChip(conversationId: conversationId),
+        ),
         Flexible(child: bar),
       ],
     );

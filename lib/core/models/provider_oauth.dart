@@ -1,10 +1,31 @@
 import 'dart:convert';
 
-enum OAuthProvider { chatgpt, grok, kimi, claude }
+enum OAuthProvider { chatgpt, grok, kimi, claude, thinkbuddy }
 
 const grokComposerFastModelId = 'grok-composer-2.5-fast';
 const grokMediaBaseUrl = 'https://cli-chat-proxy.grok.com/v1';
 const codexImageModelId = 'gpt-image-2';
+
+/// Tokengine platform (ThinkBuddy account + `sk-…` relay token).
+///
+/// Both OAuth and the OpenAI-compatible relay live on the same origin, so the
+/// provider `baseUrl` used for chat is `<origin>/v1`.
+const tokengineOrigin = 'https://tokengine.hanyoai.com';
+const tokengineApiBaseUrl = '$tokengineOrigin/v1';
+
+/// OAuth client registered for the Tokengine platform.
+///
+/// `thinkbuddy-mobile` has to be registered platform-side before use; the
+/// already-registered `edubuddy-desktop` client keeps the flow working until
+/// then. Switch at build time without touching code:
+/// `--dart-define=TOKENGINE_CLIENT_ID=thinkbuddy-mobile`.
+const tokengineClientId = String.fromEnvironment(
+  'TOKENGINE_CLIENT_ID',
+  defaultValue: 'edubuddy-desktop',
+);
+
+/// Chat model selected right after sign-in.
+const tokengineDefaultModelId = 'deepseek-ai/DeepSeek-V4-Flash-0731';
 
 extension OAuthProviderInfo on OAuthProvider {
   String get displayName => switch (this) {
@@ -12,6 +33,7 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.grok => 'Grok',
     OAuthProvider.kimi => 'Kimi Code',
     OAuthProvider.claude => 'Claude',
+    OAuthProvider.thinkbuddy => 'ThinkBuddy',
   };
 
   String get baseUrl => switch (this) {
@@ -19,6 +41,7 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.grok => 'https://api.x.ai/v1',
     OAuthProvider.kimi => 'https://api.kimi.com/coding/v1',
     OAuthProvider.claude => 'https://api.anthropic.com/v1',
+    OAuthProvider.thinkbuddy => tokengineApiBaseUrl,
   };
 
   String get clientId => switch (this) {
@@ -26,6 +49,7 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.grok => 'b1a00492-073a-47ea-816f-4c329264a828',
     OAuthProvider.kimi => '17e5f671-d194-4dfb-9706-5516cb48c098',
     OAuthProvider.claude => '9d1c250a-e61b-44d9-88ed-5944d1962f5e',
+    OAuthProvider.thinkbuddy => tokengineClientId,
   };
 
   String get tokenEndpoint => switch (this) {
@@ -33,6 +57,7 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.grok => 'https://auth.x.ai/oauth2/token',
     OAuthProvider.kimi => 'https://auth.kimi.com/api/oauth/token',
     OAuthProvider.claude => 'https://api.anthropic.com/v1/oauth/token',
+    OAuthProvider.thinkbuddy => '$tokengineOrigin/oauth/token',
   };
 
   String get scope => switch (this) {
@@ -43,6 +68,7 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.kimi => '',
     OAuthProvider.claude =>
       'org:create_api_key user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload',
+    OAuthProvider.thinkbuddy => 'openid relay',
   };
 
   String get icon => switch (this) {
@@ -50,10 +76,18 @@ extension OAuthProviderInfo on OAuthProvider {
     OAuthProvider.grok => 'assets/icons/grok.svg',
     OAuthProvider.kimi => 'assets/icons/kimi-color.svg',
     OAuthProvider.claude => 'assets/icons/claude-color.svg',
+    OAuthProvider.thinkbuddy => 'assets/branding/thinkbuddy_logo.png',
   };
 
   bool get usesResponsesApi =>
       this == OAuthProvider.chatgpt || this == OAuthProvider.grok;
+
+  /// Host that owns the authorization and token endpoints, used to build the
+  /// PKCE authorization URL and to bind the sign-in screen to one platform.
+  String get authorizationServer => switch (this) {
+    OAuthProvider.thinkbuddy => tokengineOrigin,
+    _ => tokenEndpoint,
+  };
 }
 
 /// Stored with the provider configuration, including in portable backups.
@@ -63,6 +97,7 @@ class ProviderOAuthCredentials {
     required this.refreshToken,
     required this.expiresAt,
     required this.sessionId,
+    this.apiToken,
     this.accountId,
     this.email,
     this.plan,
@@ -74,6 +109,16 @@ class ProviderOAuthCredentials {
 
   final String accessToken;
   final String refreshToken;
+
+  /// Relay token (`sk-…`) issued next to the session credential.
+  ///
+  /// Chat requests send this instead of [accessToken]; providers without a
+  /// relay token simply leave it null.
+  final String? apiToken;
+
+  /// Credential to put on relay requests.
+  String get requestToken => apiToken ?? accessToken;
+
   final DateTime expiresAt;
   final String sessionId;
   final String? accountId;
@@ -92,6 +137,7 @@ class ProviderOAuthCredentials {
   ProviderOAuthCredentials copyWith({
     String? accessToken,
     String? refreshToken,
+    String? apiToken,
     DateTime? expiresAt,
     String? accountId,
     String? email,
@@ -103,6 +149,7 @@ class ProviderOAuthCredentials {
   }) => ProviderOAuthCredentials(
     accessToken: accessToken ?? this.accessToken,
     refreshToken: refreshToken ?? this.refreshToken,
+    apiToken: apiToken ?? this.apiToken,
     expiresAt: expiresAt ?? this.expiresAt,
     sessionId: sessionId,
     accountId: accountId ?? this.accountId,
@@ -117,6 +164,7 @@ class ProviderOAuthCredentials {
   Map<String, dynamic> toJson() => {
     'accessToken': accessToken,
     'refreshToken': refreshToken,
+    if (apiToken != null) 'apiToken': apiToken,
     'expiresAt': expiresAt.toUtc().toIso8601String(),
     'sessionId': sessionId,
     if (accountId != null) 'accountId': accountId,
@@ -132,6 +180,7 @@ class ProviderOAuthCredentials {
       ProviderOAuthCredentials(
         accessToken: json['accessToken'] as String,
         refreshToken: json['refreshToken'] as String,
+        apiToken: json['apiToken'] as String?,
         expiresAt: DateTime.parse(json['expiresAt'] as String),
         sessionId: json['sessionId'] as String,
         accountId: json['accountId'] as String?,

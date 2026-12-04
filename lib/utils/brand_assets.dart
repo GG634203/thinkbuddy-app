@@ -474,6 +474,11 @@ class BrandAssets {
       label: 'Pangu',
       asset: 'assets/icons/huawei-color.svg',
     ),
+    BrandIconOption(
+      id: 'thinkbuddy',
+      label: 'ThinkBuddy',
+      asset: 'assets/branding/thinkbuddy_logo.png',
+    ),
   ];
 
   static String? selectableAssetOrNull(String asset) {

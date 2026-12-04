@@ -240,6 +240,7 @@ flutter:
   # To add assets to your application, add an assets section, like this:
   assets:
     - assets/icons/
+    - assets/branding/
     - assets/update/
     - assets/app_icon.png
     - assets/app_icon.ico
@@ -249,6 +250,7 @@ flutter:
     - assets/skills/skill-creator/
     - assets/skills/visualize/
     - assets/skills/visualize/references/
+    - assets/personas/
     - assets/model_catalog/models_dev.json
   #   - images/a_dot_ham.jpeg
 

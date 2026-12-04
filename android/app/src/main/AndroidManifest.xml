@@ -39,7 +39,7 @@
          startup gate rejects. Kelivo ships its own backup (WebDAV/S3/local
          export), so system backup is disabled. -->
     <application
-        android:label="Kelivo"
+        android:label="ThinkBuddy"
         android:name=".KelivoApplication"
         android:appCategory="productivity"
         android:allowBackup="false"
@@ -124,6 +124,13 @@
         <service
             android:name=".OAuthBrowserService"
             android:exported="true" />
+        <!-- Independent started service that keeps the process and its loopback
+             OAuth listener alive while the browser is in front. It must stay
+             separate from the bound OAuthBrowserService above. -->
+        <service
+            android:name=".OAuthKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <!-- A separate process keeps Android SQLite handles separate from Drift's
              native SQLite connection and works without starting a Flutter engine. -->
         <provider
@@ -170,6 +177,13 @@
         </intent>
         <intent>
             <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+        <!-- Allow resolving a browser for OAuth on Android 11+ when the device
+             ships no Custom Tabs provider. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
         </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>

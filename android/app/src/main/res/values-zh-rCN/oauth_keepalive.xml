@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="oauth_keepalive_channel">登录保活</string>
+    <string name="oauth_keepalive_title">正在等待浏览器完成登录</string>
+</resources>

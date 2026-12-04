@@ -1,5 +1,23 @@
 allprojects {
+    // Legacy Flutter plugins declare their own `buildscript` blocks, and those
+    // resolve against their own repository list rather than `repositories` below.
+    // Mirror the same repositories there so their classpaths download reliably.
+    buildscript {
+        repositories {
+            maven { url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/") }
+            maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }
+
+            google()
+            mavenCentral()
+        }
+    }
+
     repositories {
+        // Tencent Nexus public mirror proxies Maven Central and Google Maven.
+        maven { url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public/") }
+        // Huawei Cloud mirror as the second fallback.
+        maven { url = uri("https://repo.huaweicloud.com/repository/maven/") }
+
         google()
         mavenCentral()
     }

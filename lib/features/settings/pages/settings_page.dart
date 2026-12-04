@@ -9,6 +9,7 @@ import '../../../core/providers/settings_provider.dart';
 import '../../model/pages/default_model_page.dart';
 import '../../provider/pages/providers_page.dart';
 import 'display_settings_page.dart';
+import 'account_page.dart';
 import 'settings_search_page.dart';
 import '../widgets/settings_search_entry.dart';
 import '../../mcp/pages/mcp_page.dart';
@@ -210,6 +211,17 @@ class SettingsPage extends StatelessWidget {
           header(l10n.settingsPageModelsServicesSection),
           SectionCard(
             children: [
+              _iosNavRow(
+                context,
+                icon: Lucide.User,
+                label: l10n.settingsPageAccount,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AccountPage()),
+                  );
+                },
+              ),
+              _iosDivider(context),
               _iosNavRow(
                 context,
                 icon: Lucide.Heart,

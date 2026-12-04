@@ -1,10 +1,18 @@
 typedef OAuthUrlLauncher = Future<bool> Function(Uri uri);
 
 final class OAuthCallbackException implements Exception {
-  const OAuthCallbackException(this.message, {this.cancelled = false});
+  const OAuthCallbackException(
+    this.message, {
+    this.cancelled = false,
+    this.code,
+  });
 
   final String message;
   final bool cancelled;
+
+  /// Native or callback error code (for example `no_browser`). Surfaced as the
+  /// sign-in diagnostics line; it never carries credentials.
+  final String? code;
 
   @override
   String toString() => message;

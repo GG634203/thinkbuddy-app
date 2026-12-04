@@ -291,6 +291,10 @@ class MessageGenerationService {
       conversation: promptConversation,
       promptTime: promptTime,
     );
+    await messageBuilderService.injectPersonaPrompt(
+      apiMessages,
+      conversation: promptConversation,
+    );
     await messageBuilderService.injectMemoryAndRecentChats(
       apiMessages,
       assistant,
@@ -437,6 +441,7 @@ class MessageGenerationService {
       modelId,
       conversation: conversation,
       promptTime: promptTime,
+      fallbackToDefaultIdentity: false,
     );
     if (includeInstructionInjections) {
       await messageBuilderService.injectInstructionPrompts(

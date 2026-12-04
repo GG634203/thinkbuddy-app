@@ -138,19 +138,24 @@ class OAuthLifecycleTest {
         window.pause().stop().destroy()
     }
 
-    @Test fun bindingTimeoutLaunchesOnceAndIgnoresALateConnection() {
+    @Test fun bindingTimeoutRetriesTheBindOnceThenLaunchesWithoutASession() {
         val service = browserService()
         application.delayBrowserBinding = true
         val result = start("bind-timeout")
         val window = openWindow("bind-timeout")
-        val connection = application.delayedConnections.single()
+        val first = application.delayedConnections.single()
         assertNull(shadowOf(window.get()).nextStartedActivity)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
+        // The first timeout retries the bind instead of dropping KEEP_ALIVE.
+        val retried = application.delayedConnections.single()
+        assertNotSame(first, retried)
+        assertNull(shadowOf(window.get()).nextStartedActivity)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5000))
         val launched = shadowOf(window.get()).nextStartedActivity
         assertNotNull(launched)
         assertNull(CustomTabsSessionToken.getSessionTokenFromIntent(launched))
         assertTrue(application.delayedConnections.isEmpty())
-        connection.onServiceConnected(browser, service.onBind(Intent()))
+        first.onServiceConnected(browser, service.onBind(Intent()))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertNull(shadowOf(window.get()).nextStartedActivity)
         assertNull(service.customSession)
@@ -228,9 +233,12 @@ class OAuthLifecycleTest {
         val result = start("recreate-timeout")
         val first = openWindow("recreate-timeout")
         first.pause().stop().destroy()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertNull(shadowOf(first.get()).nextStartedActivity)
         val restored = openWindow("recreate-timeout")
+        // The retried bind is still connecting, so the restored window waits.
+        assertNull(shadowOf(restored.get()).nextStartedActivity)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
         assertNotNull(shadowOf(restored.get()).nextStartedActivity)
         assertTrue(application.delayedConnections.isEmpty())
         assertNull(result.error)

@@ -16,6 +16,7 @@ import 'oauth_cancellation.dart';
 import 'oauth_failure.dart';
 import 'oauth_pkce.dart';
 import 'claude_oauth_request.dart';
+import 'tokengine_oauth_adapter.dart';
 
 part 'claude_oauth_adapter.dart';
 
@@ -219,6 +220,7 @@ abstract class ProviderOAuthAdapter {
     OAuthProvider.grok => GrokOAuthAdapter(),
     OAuthProvider.kimi => KimiOAuthAdapter(),
     OAuthProvider.claude => ClaudeOAuthAdapter(),
+    OAuthProvider.thinkbuddy => TokengineOAuthAdapter(),
   };
 
   Map<String, String> headers(ProviderOAuthCredentials credentials) => {

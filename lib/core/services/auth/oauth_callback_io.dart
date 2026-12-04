@@ -29,6 +29,10 @@ Future<OAuthCallback> openOAuthCallback(
           : InternetAddress.loopbackIPv4,
       loopbackRedirect.port,
     );
+    debugPrint(
+      '[OAuth] loopback listening on '
+      '${server.address.address}:${server.port}',
+    );
     return _IoOAuthCallback(
       server,
       redirectUri: loopbackRedirect.replace(port: server.port),
@@ -47,6 +51,9 @@ Future<OAuthCallback> openOAuthCallback(
     return _IosOAuthCallback(authorizationServer);
   }
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  debugPrint(
+    '[OAuth] loopback listening on ${server.address.address}:${server.port}',
+  );
   return _IoOAuthCallback(server, expectedState: expectedState);
 }
 
@@ -84,6 +91,7 @@ final class _AndroidOAuthCallback implements OAuthCallback {
     OAuthUrlLauncher launchAuthorizationUrl,
   ) async {
     try {
+      debugPrint('[OAuth] opening the authorisation window ($_sessionId)');
       final value = await _mobileOAuthChannel
           .invokeMethod<String>('authenticate', {
             'url': authorizationUrl.toString(),
@@ -105,6 +113,7 @@ final class _AndroidOAuthCallback implements OAuthCallback {
       throw OAuthCallbackException(
         error.message ?? 'authorization session failed',
         cancelled: error.code == 'authorization_cancelled',
+        code: error.code,
       );
     }
   }
@@ -158,6 +167,7 @@ final class _IosOAuthCallback implements OAuthCallback {
       throw OAuthCallbackException(
         error.message ?? 'authorization session failed',
         cancelled: error.code == 'authorization_cancelled',
+        code: error.code,
       );
     }
   }
@@ -191,6 +201,7 @@ final class _IoOAuthCallback implements OAuthCallback {
            ) {
     _callback.future.ignore();
     _subscription = _server.listen(_handleRequest);
+    debugPrint('[OAuth] waiting for the browser on $_redirectUri');
   }
 
   final HttpServer _server;
@@ -253,8 +264,13 @@ final class _IoOAuthCallback implements OAuthCallback {
       _callback.future.timeout(timeout);
 
   Future<void> _handleRequest(HttpRequest request) async {
+    debugPrint(
+      '[OAuth] loopback request: ${request.method} ${request.uri.path}'
+      ' query=${request.uri.hasQuery}',
+    );
     final callbackPath = redirectUri.path.isEmpty ? '/' : redirectUri.path;
     if (request.uri.path != callbackPath) {
+      debugPrint('[OAuth] rejected 404: ${request.uri.path} != $callbackPath');
       request.response
         ..statusCode = HttpStatus.notFound
         ..write('Not Found');
@@ -269,6 +285,7 @@ final class _IoOAuthCallback implements OAuthCallback {
       try {
         params = request.uri.queryParametersAll;
       } on FormatException {
+        debugPrint('[OAuth] rejected 400: malformed query string');
         request.response.statusCode = HttpStatus.badRequest;
         await request.response.close();
         return;
@@ -279,16 +296,24 @@ final class _IoOAuthCallback implements OAuthCallback {
           (codes?.length == 1 && codes!.single.isNotEmpty && errors == null) ||
           (errors?.length == 1 && errors!.single.isNotEmpty && codes == null);
       if (_closed || _callback.isCompleted) {
+        debugPrint('[OAuth] rejected 410: session already completed');
         request.response.statusCode = HttpStatus.gone;
         await request.response.close();
         return;
       }
+      final stateMatches =
+          params['state']?.length == 1 && params['state']?.single == _state;
       if (request.method != 'GET' ||
           _state == null ||
           params['state']?.length != 1 ||
           params['state']?.single != _state ||
           (params['iss'] != null && params['iss']!.length != 1) ||
           !validResult) {
+        debugPrint(
+          '[OAuth] rejected 400: method=${request.method}'
+          ' stateMatches=$stateMatches resultValid=$validResult'
+          ' error=${errors?.join(',') ?? '-'}',
+        );
         request.response.statusCode = HttpStatus.badRequest;
         await request.response.close();
         return;
@@ -298,6 +323,10 @@ final class _IoOAuthCallback implements OAuthCallback {
     if (mobileCallback case final mobile?) {
       // Keep the authorization code on the loopback connection. The custom
       // URI only signals completion of this particular browser session.
+      debugPrint(
+        '[OAuth] code received on the loopback; handing the browser to '
+        '${mobile.redirectUri}',
+      );
       request.response
         ..statusCode = HttpStatus.found
         ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
@@ -308,6 +337,7 @@ final class _IoOAuthCallback implements OAuthCallback {
         );
       _callback.complete(redirectUri.replace(query: request.uri.query));
       await request.response.close();
+      debugPrint('[OAuth] waiting for the custom-scheme return');
       return;
     }
 

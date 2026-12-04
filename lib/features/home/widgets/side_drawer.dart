@@ -1,3 +1,4 @@
+import '../../../core/branding/app_brand.dart';
 import '../../../core/models/usage_event.dart';
 import '../../../core/providers/external_backup_auto_provider.dart';
 import '../../../core/services/backup/backup_folder_access.dart';
@@ -1565,7 +1566,8 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                   ),
                 ),
                 Expanded(child: list),
-                if (!widget.desktopTopicsOnly) const UpdateCard(desktop: true),
+                if (!widget.desktopTopicsOnly && AppBrand.appUpdatesEnabled)
+                  const UpdateCard(desktop: true),
                 footer,
               ],
             )
@@ -1605,7 +1607,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                 if (userBar != null) SidebarBlock.user: userBar,
               },
               conversations: list,
-              updateCard: const UpdateCard(desktop: false),
+              updateCard: AppBrand.appUpdatesEnabled
+                  ? const UpdateCard(desktop: false)
+                  : null,
               footer: _selectionMode ? footer : null,
               fade: !_selectionMode && !widget.embedded
                   ? IgnorePointer(

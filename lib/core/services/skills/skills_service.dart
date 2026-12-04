@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../../utils/app_directories.dart';
+import '../../branding/app_brand.dart';
 import '../../database/extension_entity_store.dart';
 import '../../models/assistant.dart';
 import '../../models/skill_record.dart';
@@ -79,9 +80,41 @@ class SkillsService extends ChangeNotifier {
       for (final bundle in _bundledSkillFiles.entries) {
         await _seedBundledSkill(root, assets, bundle.key, bundle.value);
       }
+      await _refreshBundledBrandToken(root);
     }
     await _rescan();
   });
+
+  /// Marker for the one-time brand rewrite of already-installed bundled skills.
+  static const String _brandTokenMarker = '.bundled-brand-v2';
+
+  /// Installed copies of the bundled skills keep the name they shipped with,
+  /// so a build that renamed the product still hands the model the old name in
+  /// the `<available_skills>` list and in the skill bodies it reads. Rewrite
+  /// only the brand token, once: every other line — including a user's edits —
+  /// stays as it is, and wire identifiers (`kelivo-ui`, `kelivo://`) keep their
+  /// lower-case spelling because renaming them would break stored links.
+  Future<void> _refreshBundledBrandToken(Directory root) async {
+    final marker = File(p.join(root.path, _brandTokenMarker));
+    if (await marker.exists()) return;
+    for (final id in _bundledSkillFiles.keys) {
+      final dir = Directory(p.join(root.path, id));
+      if (!await dir.exists()) continue;
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File || !entity.path.endsWith('.md')) continue;
+        final text = await entity.readAsString();
+        if (!text.contains('Kelivo')) continue;
+        await entity.writeAsString(
+          text.replaceAll('Kelivo', AppBrand.appName),
+          flush: true,
+        );
+      }
+    }
+    await marker.writeAsString('1\n', flush: true);
+  }
 
   static const _bundledSkillFiles = <String, List<String>>{
     'skill-creator': ['SKILL.md'],

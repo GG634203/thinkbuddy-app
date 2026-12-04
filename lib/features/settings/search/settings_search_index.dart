@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/branding/app_brand.dart';
 import '../../../desktop/desktop_window_controller.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/app_localizations_en.dart';
@@ -517,16 +518,18 @@ class SettingsSearchIndex {
       page: true,
       keywords: 'about version update 关于 關於 版本 更新',
     );
-    add(
-      'appUpdateCheck',
-      SettingsSearchDestination.about,
-      (l) => l.appUpdateCheck,
-    );
-    add(
-      'appUpdateAuto',
-      SettingsSearchDestination.about,
-      (l) => l.appUpdateAuto,
-    );
+    if (AppBrand.appUpdatesEnabled) {
+      add(
+        'appUpdateCheck',
+        SettingsSearchDestination.about,
+        (l) => l.appUpdateCheck,
+      );
+      add(
+        'appUpdateAuto',
+        SettingsSearchDestination.about,
+        (l) => l.appUpdateAuto,
+      );
+    }
     if (!desktop) {
       add(
         'sponsor',

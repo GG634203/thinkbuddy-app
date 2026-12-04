@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 
 import '../models/assistant.dart';
 import '../models/provider_balance_refresh_interval.dart';
+import '../models/provider_oauth.dart';
 import '../models/world_book_grouping.dart';
 import 'business_data.dart';
 
@@ -938,8 +939,12 @@ final class BusinessSettingsRouter {
       }
     }
     final oauthProvider = payload['oauthProvider'];
+    // Mirror the runtime decoder (`OAuthProvider.values.byName`) so a new
+    // provider cannot be persisted without also being accepted here.
     if (oauthProvider != null &&
-        !{'chatgpt', 'grok', 'kimi', 'claude'}.contains(oauthProvider)) {
+        !OAuthProvider.values.any(
+          (provider) => provider.name == oauthProvider,
+        )) {
       throw const FormatException('Invalid OAuth provider');
     }
     final credentials = payload['oauthCredentials'];

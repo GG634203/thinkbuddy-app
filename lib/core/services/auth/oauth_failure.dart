@@ -21,6 +21,10 @@ ProviderOAuthException oauthFailure(Object error) {
       error.cancelled
           ? ProviderOAuthFailure.cancelled
           : ProviderOAuthFailure.invalidResponse,
+      code: error.code,
+      // Callback messages come from this app's native layer, not from a
+      // transport, so they are safe to show as sign-in diagnostics.
+      message: error.cancelled ? null : error.message,
     );
   }
   var reason = ProviderOAuthTransportFailure.unknown;

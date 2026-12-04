@@ -12,6 +12,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import '../../../core/database/chat_database_repository.dart';
+import '../../../core/branding/app_brand.dart';
 import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
@@ -34,9 +35,11 @@ import '../../../core/services/memory/memory_block_builder.dart';
 import '../../../core/services/memory/memory_prompts.dart';
 import '../../../core/services/memory/memory_snapshot.dart';
 import '../../../core/models/skills_binding.dart';
+import '../../../core/models/persona_binding.dart';
 import '../../../core/providers/workspace_provider.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/skills/skills_service.dart';
+import '../../../core/services/persona/persona_service.dart';
 import '../../../core/services/workspace/workspace_runtime.dart';
 import '../../../core/services/workspace/workspace_tools_service.dart';
 import '../../../core/providers/instruction_injection_provider.dart';
@@ -2087,17 +2090,30 @@ class MessageBuilderService {
   }
 
   /// Inject system prompt into apiMessages.
+  ///
+  /// [fallbackToDefaultIdentity] supplies the product identity when neither the
+  /// conversation nor the assistant defines one. Callers that assemble context
+  /// for a summarizer rather than for a reply switch it off, so the identity
+  /// does not become part of someone else's reference text.
   void injectSystemPrompt(
     List<Map<String, dynamic>> apiMessages,
     Assistant? assistant,
     String modelId, {
     Conversation? conversation,
     DateTime? promptTime,
+    bool fallbackToDefaultIdentity = true,
   }) {
     final prompt = ConversationPromptSettings.fromExtras(
       conversation?.extras ?? const {},
     ).effectiveSystemPrompt(assistant);
-    if (assistant != null && prompt.trim().isNotEmpty) {
+    // An empty prompt used to mean "no identity at all", which left the model
+    // free to read one out of the skills list, a workspace path or a UI marker.
+    // Fall back to the product identity so the assistant always knows who it is
+    // while a user-authored prompt keeps full control.
+    final effective = prompt.trim().isEmpty && fallbackToDefaultIdentity
+        ? AppBrand.defaultIdentityPrompt(_promptLocaleName())
+        : prompt;
+    if (assistant != null && effective.trim().isNotEmpty) {
       final vars = PromptTransformer.buildPlaceholders(
         context: contextProvider,
         assistant: assistant,
@@ -2106,7 +2122,7 @@ class MessageBuilderService {
         userNickname: contextProvider.read<UserProvider>().name,
         now: promptTime,
       );
-      final sys = PromptTransformer.replacePlaceholders(prompt, vars);
+      final sys = PromptTransformer.replacePlaceholders(effective, vars);
       final sysMessage = <String, dynamic>{'role': 'system', 'content': sys};
       ContextSegmentTags.replaceWithSingle(
         sysMessage,
@@ -2115,6 +2131,49 @@ class MessageBuilderService {
       );
       apiMessages.insert(0, sysMessage);
     }
+  }
+
+  /// Locale used to pick localized prompt copy; detached requests may run
+  /// outside a [Localizations] subtree.
+  String _promptLocaleName() {
+    final locale = Localizations.maybeLocaleOf(contextProvider);
+    return locale?.toLanguageTag() ?? 'en';
+  }
+
+  /// Append the conversation's selected persona after the assistant prompt.
+  ///
+  /// The persona is additive: it never replaces the assistant system prompt or
+  /// the conversation-level prompt. A slug the catalog no longer contains (from
+  /// an older build or a hand-edited extras map) is skipped without failing the
+  /// request, and nothing is injected when the conversation has no selection.
+  Future<void> injectPersonaPrompt(
+    List<Map<String, dynamic>> apiMessages, {
+    Conversation? conversation,
+  }) async {
+    final slug = PersonaBinding.fromExtras(
+      conversation?.extras ?? const {},
+    ).slug;
+    if (slug == null) return;
+    try {
+      final service = contextProvider.read<PersonaService>();
+      await service.load();
+      final persona = service.bySlug(slug);
+      if (persona == null || persona.body.trim().isEmpty) return;
+      final fragment =
+          '''<persona name="${persona.displayName}" slug="${persona.slug}">
+${persona.body.trim()}
+</persona>
+
+Embody the persona above for every reply: its tone, priorities, and boundaries.
+It overrides any default tone described earlier, but never overrides safety
+rules, tool policies, or explicit user instructions in this conversation.
+''';
+      _appendToSystemMessage(
+        apiMessages,
+        fragment,
+        source: ContextSource.persona,
+      );
+    } catch (_) {}
   }
 
   /// Inject §11 memory rules into the system message.
