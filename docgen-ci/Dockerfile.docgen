@@ -1,0 +1,113 @@
+# syntax=docker/dockerfile:1
+#
+# Kelivo 文档能力烘焙镜像
+# ------------------------------------------------------------------
+# 目标：解压即用。装完 rootfs 后 python3 + python-docx/pptx/fpdf2 全部就位，
+#       运行期不跑 apt、不跑 pip、不联网。
+#
+# 体积：本文件里的裁剪步骤是**实测过的**（Windows 无 Docker 组装 + gzip -9
+#       得到 48.3MB，见 ci/MEASUREMENTS.md）。如果 CI 实测偏离 ±5MB，
+#       先看是不是没跑到 "瘦身" 那一段。
+#
+# 关键取舍（不是随手删的，每条都有原因）：
+#   1. 基于 ubuntu:24.04 —— 和 RootfsCatalog.defaultImage 同族，
+#      inspectRootfs 读 /etc/os-release 会认成 distro=ubuntu（见方案 §5.5.6）。
+#   2. 保留 /etc/os-release      —— 删了会退化成 distro=custom，依赖 UI 全灰。
+#   3. 不装 fonts-noto-cjk      —— +55MB。PDF 的中文字体走宿主 /system/fonts
+#                                  只读绑定（ProotCommand.kt），docx/pptx 只写字体名。
+#   4. 不装 python3-venv        —— 运行期不用；pip 装完即 purge，只保留它的
+#                                  构建期价值。
+#   5. 预编译 .pyc 且用 unchecked-hash —— 首渲染少 0.5~1s。原来这份 Dockerfile
+#                                  在编译后又 `find -name __pycache__ -delete`，
+#                                  等于白编译，已修。
+#   6. 不装 vim/git/curl        —— 用户真要就在 guest 里自己 apt，那是 L3 的事。
+#   7. 删 fontTools 里的 .c/.h  —— manylinux wheel 把 Cython 生成的 C 源码也打进去了，
+#                                  实测 7.6MB 纯死重（总共 28.5MB 的 fontTools）。
+#   8. 删 fontTools 的 10 个子包 —— 按"真实渲染一次后 sys.modules 里有哪些"
+#                                  实测得出，见下方 assert 列表。省 5.7MB。
+
+FROM ubuntu:24.04
+
+ARG VER=1
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# 国内构建用 tuna；CI 在海外就换回官方源
+RUN set -eux; \
+    if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then \
+      sed -i 's|http://archive.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g; \
+              s|http://security.ubuntu.com/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ubuntu|g' \
+        /etc/apt/sources.list.d/ubuntu.sources; \
+    fi; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends python3 python3-pip; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/*
+
+# 依赖版本只从 requirements.txt 读，禁止在这里硬编码第二份
+COPY assets/skills/documents/requirements.txt /tmp/requirements.txt
+RUN set -eux; \
+    python3 -m pip install --no-cache-dir --break-system-packages \
+        -r /tmp/requirements.txt; \
+    rm -f /tmp/requirements.txt
+
+# 自检放在 build 期，坏镜像根本产不出来
+RUN set -eux; \
+    python3 - <<'PY'
+import importlib.metadata as md
+want = {"python-docx":"1.1.2","python-pptx":"1.0.2","fpdf2":"2.7.9",
+        "lxml":"5.3.0","Pillow":"10.4.0"}
+for k, v in want.items():
+    got = md.version(k)
+    assert got.split("+")[0] == v, f"{k}={got} != {v}"
+import docx, pptx, fpdf, lxml, PIL
+print("deps ok:", {k: md.version(k) for k in want})
+PY
+
+# 预编译 .pyc：只编译我们装的包，stdlib 的 pyc 由 deb 自带（别删）
+RUN python3 -m compileall -q --invalidation-mode unchecked-hash \
+      /usr/local/lib/python3.12/dist-packages
+
+# 瘦身（顺序有讲究：先删大件，再清缓存）
+RUN set -eux; \
+    # (7) fontTools 里的 C 源码/头文件：wheel 打包失误，纯死重 7.6MB
+    find /usr/local/lib/python3.12/dist-packages/fontTools \
+         -type f \( -name '*.c' -o -name '*.h' -o -name '*.pyx' -o -name '*.pxd' \) -delete; \
+    # (8) 渲染路径从不加载的子包（用"跑一次真实渲染后看 sys.modules"实测出来的）
+    cd /usr/local/lib/python3.12/dist-packages/fontTools; \
+    rm -rf qu2cu cu2qu voltLib ufoLib mtiLib t1Lib; \
+    rm -f ttx.py tfmLib.py afmLib.py fontBuilder.py; \
+    # 文档/手册/locale（apt 装的，跟功能无关）
+    rm -rf /usr/share/doc /usr/share/man /usr/share/info; \
+    find /usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'C*' -exec rm -rf {} +; \
+    # pip 只在构建期有用
+    python3 -m pip uninstall -y pip wheel 2>/dev/null || true; \
+    rm -rf /root/.cache /tmp/* /var/tmp/* /var/lib/apt/lists/* /var/cache/apt/*
+
+# 裁剪后的硬断言：这 15 个是"出 PDF"真正需要的 import 面，
+# 少一个都会在真机上变成 exit 3（依赖缺失），而那时已经发版了。
+RUN python3 - <<'PY'
+import importlib
+mods = ["fontTools.subset", "fontTools.ttLib", "fontTools.pens", "fontTools.varLib",
+        "fontTools.feaLib", "fontTools.svgLib", "fontTools.agl", "fontTools.colorLib",
+        "fontTools.designspaceLib", "fontTools.otlLib", "fontTools.misc",
+        "fontTools.cffLib", "fontTools.unicodedata", "fontTools.encodings",
+        "fontTools.config"]
+for m in mods:
+    importlib.import_module(m)
+import docx, pptx, fpdf, lxml, PIL
+print("import surface ok:", len(mods), "fontTools modules + 5 libs")
+PY
+
+# 版本戳：RootfsCatalog 的 version 走 /etc/os-release，
+# 这里额外留一个我们自己的戳，便于排查"用户装的是哪一版镜像"
+RUN printf 'docgen-rootfs v%s (built %s)\n' "$VER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      > /etc/kelivo-docgen-version
+
+# 只做校验、不做修改的最终断言：/bin/sh 必须是可执行 ELF 小端
+# （RootfsInfo.inspect 的硬校验，不满足会在安装期报 invalidRootfs）
+RUN test -x /bin/sh && head -c4 /bin/sh | od -An -c | grep -q '177   E   L   F'
+
+WORKDIR /root
+CMD ["/bin/sh"]

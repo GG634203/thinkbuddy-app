@@ -1,0 +1,192 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:Kelivo/core/models/environment_state.dart';
+import 'package:Kelivo/core/providers/environment_provider.dart';
+import 'package:Kelivo/core/services/sandbox/environment_installer.dart';
+import 'package:Kelivo/core/services/sandbox/rootfs_source.dart';
+import 'package:Kelivo/core/services/sandbox/workspace_channel.dart';
+import 'package:Kelivo/core/services/logging/flutter_logger.dart';
+
+/// 内置烘焙镜像：解压即用的唯一入口。
+///
+/// 设计前提（方案 §5.5）：
+///   * 镜像里已经装好 python3 + python-docx/pptx/fpdf2/lxml/Pillow，
+///     所以安装完成 = 可用，**没有任何后续 pip / apt 步骤，也没有预热**。
+///   * 只支持 arm64。v7a / x86_64 走 L2（CDN 下载）或 L3（官方源），
+///     不自带镜像（三 ABI 各塞一份会把包体顶到 200MB+）。
+///
+/// 这个类只做四件事：判断能不能用、把 asset 落到磁盘、校验、交给安装器。
+/// 编排细节（什么时候调）由 DocumentEnvironment 决定。
+class BundledRootfs {
+  BundledRootfs._();
+
+  /// APK 内路径。放在 android/app/src/main/assets/ 下，不进 flutter_assets。
+  static const String assetPath = 'rootfs/docgen-arm64.tar.gz';
+
+  /// 压缩格式，RootfsSource.archiveFormat 认这个后缀。
+  static const String format = 'tar.gz';
+
+  /// 由 ci/build-image.sh 构建时自动回写。手动改动前先看那个脚本。
+  /// 这是"镜像没被截断/没被替换"的唯一保险，不能省。
+  static const String _expectedSha256 =
+      '0000000000000000000000000000000000000000000000000000000000000000';
+  static const String _checksumUnset =
+      '0000000000000000000000000000000000000000000000000000000000000000';
+  static const int _expectedBytes = 0;
+
+  /// 解压后体积的经验倍数（gz → 解压文件系统）。
+  /// 实测 48.3MB gz → 207.4MB 解压 = 4.3 倍（见 docgen-ci/MEASUREMENTS.md），取 5 留余量。
+  static const int _extractFactor = 5;
+
+  /// 存储下限。低于这个值不尝试安装，直接给用户可执行的提示。
+  static const int _minFreeBytes = 700 * 1024 * 1024;
+
+  /// 当前进程的 ABI 标签，和 build.gradle.kts:31 的 abiFilters 同名。
+  ///
+  /// 注意：dart:ffi 的 `Abi` 没有 `Abi.arm64` 这种平台无关写法，
+  /// 只有 `Abi.androidArm64` / `Abi.linuxArm64` 这类平台限定常量，
+  /// 所以这里必须显式映射一次（和 update_manifest.dart:47-51 保持一致）。
+  static String get abiTag {
+    if (kIsWeb || !Platform.isAndroid) return 'none';
+    return switch (Abi.current()) {
+      Abi.androidArm => 'armeabi-v7a',
+      Abi.androidArm64 => 'arm64-v8a',
+      Abi.androidX64 => 'x86_64',
+      _ => 'unknown',
+    };
+  }
+
+  /// 是否应该走内置镜像这条路。
+  static bool get isUsable {
+    if (kIsWeb) return false;
+    if (!Platform.isAndroid) return false;
+    // 只认 arm64-v8a。v7a 真机已极少，x86_64 是模拟器（常见于 CI/开发机），
+    // 这两种都走 L2 下载，不自带镜像。
+    return Abi.current() == Abi.androidArm64;
+  }
+
+  static int get expectedBytes => _expectedBytes;
+
+  /// 安装所需空间（压缩 + 解压 + 余量）。
+  static int requiredBytes() {
+    // 构建脚本会把真实值回写进 _expectedBytes；没回写时按实测基线 48MB 估。
+    final gz = _expectedBytes > 0 ? _expectedBytes : 50 * 1024 * 1024;
+    final need = gz * _extractFactor;
+    return need > _minFreeBytes ? need : _minFreeBytes;
+  }
+
+  /// 拷贝 + 校验 + 安装。成功返回 true。
+  ///
+  /// 注意清理：安装器的收尾逻辑对 local 源**不会**删 downloadsDir
+  /// （environment_installer.dart:545-549，那是为了不误删用户自己导入的文件），
+  /// 所以我们拷进去的那份必须在 finally 里自己删。
+  static Future<bool> install({
+    required WorkspaceChannel channel,
+    required EnvironmentInstaller installer,
+    required EnvironmentProvider env,
+    required Directory environmentDir,
+    void Function(double progress)? onProgress,
+  }) async {
+    // 必须放在 bundled-tmp/ 下：安装器收尾时按这个目录名清理
+    // （environment_installer.dart 的 local 源清理分支），两处必须对齐。
+    final tmpDir = Directory(p.join(environmentDir.path, 'bundled-tmp'));
+    if (!await tmpDir.exists()) await tmpDir.create(recursive: true);
+    final target = File(p.join(tmpDir.path, 'bundled-rootfs.$format'));
+    var ok = false;
+    try {
+      onProgress?.call(0.05);
+
+      // ① 空间预检。必须在这里做，不能只依赖安装器——
+      //    安装器原来的 local 公式是 max(64MB, len×4)，对内置镜像不够，会在解压
+      //    中途 ENOSPC（方案 §5.5.7①，已在安装器里改成 700MB/×5+100MB 双保险）。
+      final space = await channel.freeSpace(environmentDir.path);
+      final need = requiredBytes();
+      if (space.freeBytes < need) {
+        FlutterLogger.log(
+          'bundled rootfs: need ${_mb(need)}MB free, have ${_mb(space.freeBytes)}MB',
+          tag: 'BundledRootfs',
+        );
+        return false;
+      }
+
+      // ② 落地（流式，峰值内存与文件大小无关）
+      if (!await target.exists() || await target.length() == 0) {
+        final r = await channel.copyBundledAsset(
+          assetPath: assetPath,
+          destPath: target.path,
+        );
+        onProgress?.call(0.25);
+        final got = r.sha256.toLowerCase();
+        if (_expectedSha256 != _checksumUnset && got != _expectedSha256) {
+          // 截断或替换。删掉，让上层走 L2 重下，不要硬装一个坏镜像。
+          await _deleteQuietly(target);
+          FlutterLogger.log(
+            'bundled rootfs: checksum mismatch expected=$_expectedSha256 got=$got',
+            tag: 'BundledRootfs',
+          );
+          return false;
+        }
+      }
+
+      // ③ 交给既有安装器。它会：解压到 staging → inspect → patch → 原子换 → 写版本戳。
+      //    我们只提供"本地 tar 路径"这一个信息。
+      await env.setRootfsSelection(
+        imageId: imageIdOrFallback(env),
+        source: RootfsDownloadSource.local,
+        localArchivePath: target.path,
+      );
+      onProgress?.call(0.35);
+      await installer.install();
+      onProgress?.call(0.98);
+
+      ok = env.state.phase == EnvironmentPhase.ready;
+    } catch (e, s) {
+      FlutterLogger.log('bundled rootfs install failed: $e\n$s',
+          tag: 'BundledRootfs');
+      ok = false;
+    } finally {
+      // ④ 一定要删：50~100MB 的临时副本，不清就是每用户白占一份。
+      await _deleteQuietly(target);
+      if (!ok) {
+        // 失败时把选择重置回 automatic，避免下次启动仍指向已删除的文件
+        await _resetSelectionQuietly(env);
+      }
+    }
+    return ok;
+  }
+
+  /// 安装器要求 imageId 必须存在于 RootfsCatalog。内置镜像本质是"自定义镜像"，
+  /// 但 catalog 只有官方那几个，所以借用默认 image 的 id 只为让校验通过——
+  /// 真实 distro/version 由 inspectRootfs 从镜像内 /etc/os-release 读出来覆盖，
+  /// 不会因此被误判成 ubuntu 24.04.3（见方案 §5.5.6）。
+  static String imageIdOrFallback(EnvironmentProvider env) {
+    try {
+      return env.rootfsImage.id;
+    } catch (_) {
+      return RootfsCatalog.defaultImage.id;
+    }
+  }
+
+  static Future<void> _resetSelectionQuietly(EnvironmentProvider env) async {
+    try {
+      await env.setRootfsSelection(
+        imageId: imageIdOrFallback(env),
+        source: RootfsDownloadSource.automatic,
+      );
+    } catch (_) {
+      // 重置失败不影响主流程，下次 install 会重新设置
+    }
+  }
+
+  static Future<void> _deleteQuietly(File f) async {
+    try {
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+  }
+
+  static String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(0);
+}
