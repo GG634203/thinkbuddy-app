@@ -18,6 +18,8 @@ import '../../models/environment_variable.dart';
 import '../../providers/external_mounts_provider.dart';
 import '../../providers/workspace_provider.dart';
 import '../chat/chat_service.dart';
+import '../documents/document_environment.dart';
+import '../logging/flutter_logger.dart';
 import 'conversation_files.dart';
 import 'environment_output_redactor.dart';
 import 'file_link_resolver.dart';
@@ -59,6 +61,7 @@ class WorkspaceToolsService {
     this.isLinkedSkillEntrypoint,
     this.isToolEnabled,
     this.loadEnvironment,
+    this.documents,
   }) : registry = registry ?? ToolRunRegistry(),
        runtimeProvider = runtimeProvider ?? WorkspaceRuntimeProvider();
 
@@ -71,6 +74,7 @@ class WorkspaceToolsService {
     'list_dir',
     'glob',
     'grep',
+    'document_render',
   };
 
   static const int _previewLimit = WorkspaceToolMetadata.previewMaxChars;
@@ -105,6 +109,13 @@ class WorkspaceToolsService {
   final bool Function(String resolvedHostPath)? isLinkedSkillEntrypoint;
   final bool Function(String workspaceId, String tool)? isToolEnabled;
   final Future<EnvironmentExecutionConfig> Function()? loadEnvironment;
+
+  /// Renderer behind `document_render`.
+  ///
+  /// Process-wide instance (its lazy-install de-duplication relies on instance
+  /// state), so it is injected rather than created per call. Null on platforms
+  /// without a bundled rootfs image — the handler reports a clean error there.
+  final DocumentEnvironment? documents;
 
   bool _enabled(WorkspaceToolContext ctx, String name) =>
       isToolEnabled?.call(ctx.workspace.id, name) ??
@@ -207,18 +218,23 @@ class WorkspaceToolsService {
         ),
       ];
     }
+    // `document_render` is offered only where a renderer exists. On desktop and
+    // iOS the stack has no DocumentEnvironment, so advertising the tool there
+    // would cost the model a guaranteed `document_environment_missing` round
+    // trip. Static `definitions()` stays complete on purpose: it also feeds the
+    // settings catalog, which must describe every tool on every platform.
+    final hasDocuments = documents != null;
     return definitions(
-          shell: ctx.runtimeStatus?.shell,
-          vocab: _pathVocab(ctx.paths),
-          outputHint: ctx.paths.sandboxed
-              ? '${WorkspacePaths.guestChat}/outputs/<id>.txt'
-              : '${ctx.paths.sessionHostDir}/outputs/<id>.txt',
-        )
-        .where(
-          (definition) =>
-              _enabled(ctx, (definition['function'] as Map)['name'] as String),
-        )
-        .toList();
+      shell: ctx.runtimeStatus?.shell,
+      vocab: _pathVocab(ctx.paths),
+      outputHint: ctx.paths.sandboxed
+          ? '${WorkspacePaths.guestChat}/outputs/<id>.txt'
+          : '${ctx.paths.sessionHostDir}/outputs/<id>.txt',
+    ).where((definition) {
+      final name = (definition['function'] as Map)['name'] as String;
+      if (!_enabled(ctx, name)) return false;
+      return hasDocuments || name != 'document_render';
+    }).toList();
   }
 
   /// Shared schemas for execution and the ungated description editor.
@@ -386,6 +402,35 @@ class WorkspaceToolsService {
           },
         },
         ['pattern'],
+      ),
+      _fn(
+        'document_render',
+        [
+          'Render a document to docx / pptx / pdf from a structured JSON spec.',
+          'Use this instead of writing Office XML by hand. The spec is validated;',
+          'invalid input comes back as an error you can fix and retry.',
+          'Files are written to the chat outputs directory and returned as links.',
+          'Do NOT put markdown markers (**bold**) in text fields — use runs[] instead.',
+        ],
+        {
+          'spec': {
+            'type': 'object',
+            'description':
+                'Document IR: {meta, blocks[]} for docx/pdf, {meta, slides[]} '
+                'for pptx. See the documents skill (SKILL.md) for the block '
+                'schema.',
+          },
+          'format': {
+            'type': 'string',
+            'description': 'Comma separated: docx, pptx, pdf (default docx).',
+          },
+          'name': {
+            'type': 'string',
+            'description':
+                'Output file base name without extension (default report).',
+          },
+        },
+        ['spec'],
       ),
     ];
   }
@@ -588,6 +633,14 @@ class WorkspaceToolsService {
           return await _handleGlob(ctx, args, access);
         case 'grep':
           return await _handleGrep(ctx, args, access);
+        case 'document_render':
+          return await _handleDocumentRender(
+            ctx,
+            args,
+            access: access,
+            toolCallId: toolCallId,
+            conversationId: conversationId,
+          );
         default:
           return _errorResult(
             tool: name,
@@ -1453,6 +1506,271 @@ class WorkspaceToolsService {
     } on PathResolutionException catch (e) {
       return _errorResult(tool: tool, error: 'path_error', message: e.message);
     }
+  }
+
+  /// Formats understood by `assets/skills/documents/render.py` (its NEED table).
+  static const Set<String> _docFormats = {'docx', 'pptx', 'pdf'};
+
+  /// Render a structured JSON spec (Document IR) into docx / pptx / pdf.
+  ///
+  /// Deliberately a single tool call: install-or-skip the runtime, render, and
+  /// hand back file links. Every failure mode carries its own error code so the
+  /// model can tell "fix the spec" apart from "stop retrying, the environment is
+  /// broken".
+  Future<Object?> _handleDocumentRender(
+    WorkspaceToolContext ctx,
+    Map<String, dynamic> args, {
+    required WorkspaceFileAccess access,
+    required String toolCallId,
+    String? conversationId,
+  }) async {
+    const tool = 'document_render';
+    // Re-checked per call so disabling the tool also stops a running tool loop
+    // that was built from an older workspace snapshot.
+    access.permission.check();
+
+    // ---------- 1. Arguments ----------
+    final formats = <String>[];
+    final rawFormat = args['format'];
+    if (rawFormat is String) {
+      formats.addAll(rawFormat.split(',').map((e) => e.trim().toLowerCase()));
+    } else if (rawFormat is List) {
+      formats.addAll(rawFormat.map((e) => '$e'.trim().toLowerCase()));
+    }
+    formats.removeWhere((e) => e.isEmpty);
+    if (formats.isEmpty) formats.add('docx');
+
+    final unsupported = formats
+        .where((format) => !_docFormats.contains(format))
+        .toList();
+    if (unsupported.isNotEmpty) {
+      return _errorResult(
+        tool: tool,
+        error: 'invalid_arguments',
+        message: 'unsupported format: ${unsupported.join(', ')}',
+        instruction: 'format 只能是 ${_docFormats.join(' / ')}，多个用逗号分隔。',
+      );
+    }
+
+    final spec = args['spec'];
+    if (spec is! Map) {
+      return _errorResult(
+        tool: tool,
+        error: 'invalid_arguments',
+        message: 'spec must be an object',
+        instruction:
+            '把文档内容组织成 {meta, blocks:[...]}（pptx 用 slides:[...]）'
+            '再调用，不要传字符串。',
+      );
+    }
+
+    // Fail before touching the filesystem: a missing runtime must not leave
+    // empty per-call directories behind.
+    final env = documents;
+    if (env == null) {
+      return _errorResult(
+        tool: tool,
+        error: 'document_environment_missing',
+        message: 'document environment is not initialized on this platform',
+        instruction:
+            '当前平台没有文档运行环境（内置镜像只支持 Android arm64）。'
+            '请提示用户改用 Android 设备，或先在设置里安装沙箱环境。',
+      );
+    }
+
+    final rawName = _stringArg(args, 'name');
+    final baseName = _safeBaseName(rawName.isEmpty ? 'report' : rawName);
+
+    // ---------- 2. Materialize the spec ----------
+    // One sub-directory per call: concurrent calls cannot overwrite each other
+    // and a failed run stays inspectable.
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final bucket = 'docgen/$stamp-${toolCallId.hashCode.toRadixString(16)}';
+    final guestRoot =
+        '${ctx.paths.sandboxed ? WorkspacePaths.guestChat : ctx.paths.sessionHostDir}/outputs';
+    final guestDir = '$guestRoot/$bucket';
+
+    final String hostDir;
+    try {
+      final outputs = await ctx.paths.resolveReal('$guestRoot/', cwd: ctx.cwd);
+      final separator = outputs.hostPath.endsWith('/') ? '' : '/';
+      hostDir = '${outputs.hostPath}$separator$bucket';
+      await Directory(hostDir).create(recursive: true);
+    } on PathResolutionException catch (e) {
+      return _errorResult(
+        tool: tool,
+        error: 'path_error',
+        message: e.toString(),
+        instruction: '输出的 outputs 目录不可写，请检查工作区是否已创建。',
+      );
+    } on FileSystemException catch (e) {
+      return _errorResult(
+        tool: tool,
+        error: 'io_error',
+        message: 'cannot create output dir: ${e.message}',
+      );
+    }
+
+    final specGuestPath = '$guestDir/spec.json';
+    try {
+      final payload = jsonEncode(spec);
+      // Aligned with the python side's MAX_BLOCKS: 800 blocks x ~200 chars is
+      // roughly 160KB, so 4MB is generous headroom before the model runs away.
+      // Measured in real UTF-8 bytes: this is a Chinese-first feature, where one
+      // character is a single UTF-16 unit but three bytes on disk.
+      final payloadBytes = utf8.encode(payload);
+      if (payloadBytes.length > 4 * 1024 * 1024) {
+        return _errorResult(
+          tool: tool,
+          error: 'spec_too_large',
+          message: 'spec is ${payloadBytes.length} bytes (limit 4MB)',
+          instruction: '拆成多份文档分别生成，单份不要超过 200 个 block。',
+        );
+      }
+      await File('$hostDir/spec.json').writeAsString(payload, flush: true);
+    } on FileSystemException catch (e) {
+      return _errorResult(
+        tool: tool,
+        error: 'io_error',
+        message: 'cannot write spec: ${e.message}',
+        instruction: '存储空间可能已满，请提示用户清理后重试。',
+      );
+    }
+
+    // ---------- 3. Runtime (the lazy install happens in here) ----------
+    if (!await env.ensureReady(
+      onStatus: (status) =>
+          FlutterLogger.log('docgen: $status', tag: 'DocumentRender'),
+    )) {
+      return _errorResult(
+        tool: tool,
+        error: 'environment_unavailable',
+        message: 'document environment is not available',
+        instruction:
+            '文档运行环境无法准备（可能是存储不足或安装包不完整）。'
+            '请提示用户在"设置 → 沙箱环境"里重新安装，不要重试本工具。',
+      );
+    }
+
+    // ---------- 4. Render ----------
+    final outcome = await env.render(
+      specPath: specGuestPath,
+      outBase: '$guestDir/$baseName',
+      formats: formats,
+      onProgress: (pct, message) =>
+          FlutterLogger.log('docgen $pct% $message', tag: 'DocumentRender'),
+      isCancelled: () {
+        try {
+          ToolCallCancellation.current?.throwIfCancelled();
+          return false;
+        } catch (_) {
+          return true;
+        }
+      },
+    );
+
+    if (!outcome.ok) {
+      // environmentBroken / badSpec / diskFull need completely different
+      // follow-ups, so the concrete reason reaches the model instead of a bare
+      // "render failed".
+      return _errorResult(
+        tool: tool,
+        error: outcome.code?.name ?? 'render_failed',
+        message: outcome.message,
+        instruction: outcome.modelFacingError,
+        meta: WorkspaceToolMetadata(
+          tool: tool,
+          status: 'error',
+          code: outcome.code?.name,
+          exitCode: outcome.exitCode,
+          durationMs: outcome.durationMs,
+        ),
+      );
+    }
+
+    // ---------- 5. Collect the artifacts ----------
+    final files = <Map<String, Object?>>[];
+    final listed = <WorkspaceToolFile>[];
+    var totalBytes = 0;
+    for (final guestPath in outcome.files) {
+      var bytes = 0;
+      try {
+        final resolved = await ctx.paths.resolveReal(guestPath, cwd: ctx.cwd);
+        bytes = await File(resolved.hostPath).length();
+        listed.add(
+          WorkspaceToolFile(
+            path: resolved.modelPath,
+            link: linkFor(resolved, paths: ctx.paths),
+            role: WorkspaceFileRole.created,
+          ),
+        );
+      } on Object {
+        // The renderer claimed a file it did not leave behind; never report it.
+        continue;
+      }
+      totalBytes += bytes;
+      files.add({
+        'path': guestPath,
+        'format': guestPath.split('.').last,
+        'bytes': bytes,
+      });
+    }
+
+    if (files.isEmpty) {
+      return _errorResult(
+        tool: tool,
+        error: 'no_output',
+        message: 'renderer reported success but produced no readable file',
+        instruction: '环境可能已损坏（文件写入失败）。提示用户重新安装沙箱环境。',
+      );
+    }
+
+    await _markToolsUsed(ctx, conversationId: conversationId, status: 'ok');
+
+    return ClientToolResult(
+      jsonEncode(<String, Object?>{
+        'ok': true,
+        'files': files,
+        'stats': outcome.stats,
+        // Warnings mean "produced, with compromises": the model has to see them
+        // or it will never learn its table was downgraded.
+        if (outcome.warnings.isNotEmpty) 'warnings': outcome.warnings,
+        'note': outcome.warnings.isEmpty
+            ? '生成完成，可直接把 link 给用户。'
+            : '生成完成，但有 ${outcome.warnings.length} 条降级提示，'
+                  '如需修正请改 spec 后重试。',
+      }),
+      metadata: WorkspaceToolMetadata(
+        tool: tool,
+        status: 'ok',
+        path: files.first['path'] as String,
+        files: listed,
+        created: true,
+        bytes: totalBytes,
+        durationMs: outcome.durationMs,
+      ).toJson(),
+    );
+  }
+
+  /// Make a model-supplied title safe as a file name.
+  ///
+  /// Chinese titles cannot be used verbatim on some ROMs, so separators and
+  /// control characters are folded to underscores and the result is clipped to
+  /// a length most filesystems accept.
+  static String _safeBaseName(String raw) {
+    final cleaned = raw
+        .trim()
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+        .replaceAll(RegExp(r'\s+'), '_');
+    // A leading run of dots would make `outBase` climb out of its per-call
+    // bucket (".." writes into outputs/docgen) or produce a hidden file.
+    final trimmed = cleaned.replaceFirst(RegExp(r'^\.+'), '');
+    // Clip by code point so an emoji title cannot end in a lone surrogate.
+    final runes = trimmed.runes.toList();
+    final clipped = runes.length <= 60
+        ? trimmed
+        : String.fromCharCodes(runes.take(60));
+    return clipped.isEmpty ? 'report' : clipped;
   }
 
   Future<void> _markToolsUsed(

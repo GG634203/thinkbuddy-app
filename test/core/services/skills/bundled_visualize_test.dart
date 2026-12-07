@@ -71,6 +71,8 @@ void main() {
       final skills = service();
       await skills.loaded;
       expect(skills.skills.map((s) => s.record.id), [
+        // SkillsService._rescan() sorts by id, so bundled ids come out sorted.
+        'documents',
         'skill-creator',
         'visualize',
       ]);
@@ -165,7 +167,10 @@ void main() {
     await restarted.delete('visualize');
     final deleted = service();
     await deleted.loaded;
-    expect(deleted.skills.map((s) => s.record.id), ['skill-creator']);
+    expect(deleted.skills.map((s) => s.record.id), [
+      'documents',
+      'skill-creator',
+    ]);
     expect(
       await File(p.join(root.path, '.bundled-visualize')).exists(),
       isTrue,

@@ -27,6 +27,7 @@ import '../../../core/services/media/chat_image_generation_service.dart';
 import '../../../core/services/media/media_generation_runner.dart';
 import '../../../core/services/media/media_models.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/documents/document_environment.dart';
 import '../../../core/services/browser/browser_tools_service.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
 import '../../../core/services/memory/memory_pipeline.dart';
@@ -76,6 +77,7 @@ class ToolHandlerService {
         loadEnvironment: contextProvider
             .read<EnvironmentProvider?>()
             ?.loadExecutionConfig,
+        documents: contextProvider.read<DocumentEnvironment?>(),
         isToolEnabled: (id, name) =>
             workspaces.byId(id)?.isToolEnabled(name) ?? false,
       );

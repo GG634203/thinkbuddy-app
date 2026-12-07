@@ -10,6 +10,15 @@ android {
     namespace = "com.psyche.kelivo"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
+
+    // 内置文档镜像（assets/rootfs/docgen-arm64.tar.gz）已经是 gzip -9 的产物。
+    // 不关压缩的话 aapt 会再压一遍：构建多花几分钟、产物一个字节不省，
+    // 而且压缩存储后 BundledRootfs.copy 的 openFd() 零拷贝路径会失效（只能走慢速流）。
+    // 用 androidResources 而不是已废弃的 aaptOptions（AGP 9 里后者已移除）。
+    androidResources {
+        noCompress += listOf("gz", "tar", "xz")
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

@@ -113,7 +113,9 @@ void main() {
       expect(skill.record.source, SkillSource.bundled);
       expect(skill.record.enabled, isFalse);
       expect(skill.record.useCount, 1);
+      // Disabled skill must be excluded; _rescan() sorts the rest by id.
       expect(restarted.resolveForAssistant(null).map((s) => s.record.id), [
+        'documents',
         'visualize',
       ]);
     },
@@ -126,16 +128,24 @@ void main() {
       await service.loaded;
       await service.delete('skill-creator');
       await service.rescan();
-      expect(service.skills.map((s) => s.record.id), ['visualize']);
+      expect(service.skills.map((s) => s.record.id), [
+        'documents',
+        'visualize',
+      ]);
 
       final restarted = createService();
       await restarted.loaded;
-      expect(restarted.skills.map((s) => s.record.id), ['visualize']);
+      expect(restarted.skills.map((s) => s.record.id), [
+        'documents',
+        'visualize',
+      ]);
+      // listByKind orders by sortOrder (insertion order), not id, so compare as
+      // a set: this test is about *which* skills survived, not their order.
       expect(
         (await store.listByKind(
           ExtensionEntityStore.kindSkill,
-        )).map((s) => s.id),
-        ['visualize'],
+        )).map((s) => s.id).toSet(),
+        {'visualize', 'documents'},
       );
     },
   );
@@ -215,6 +225,7 @@ void main() {
     final service = createService();
     await service.loaded;
     expect(service.skills.map((s) => s.record.id), [
+      'documents',
       'my-skill',
       'skill-creator',
       'visualize',

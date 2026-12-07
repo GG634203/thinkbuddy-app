@@ -105,6 +105,7 @@ import 'core/services/backup/restore_startup_gate.dart';
 import 'core/services/backup/restore_receipt.dart';
 import 'core/services/mcp/mcp_tool_service.dart';
 import 'core/services/logging/flutter_logger.dart';
+import 'core/services/documents/document_environment.dart';
 import 'features/home/services/ask_user_interaction_service.dart';
 import 'features/home/services/tool_approval_service.dart';
 import 'utils/app_directories.dart';
@@ -889,11 +890,13 @@ class _WorkspaceStackHolder extends ChangeNotifier {
   EnvironmentManager? environmentManager;
   MirrorService? mirrors;
   EnvironmentDependencies? dependencies;
+  DocumentEnvironment? documents;
 
   void apply(WorkspaceStack stack) {
     environmentManager = stack.environmentManager;
     mirrors = stack.mirrors;
     dependencies = stack.dependencies;
+    documents = stack.documents;
     notifyListeners();
   }
 }
@@ -1097,6 +1100,9 @@ class MyApp extends StatelessWidget {
         ),
         ProxyProvider<_WorkspaceStackHolder, MirrorService?>(
           update: (_, extras, __) => extras.mirrors,
+        ),
+        ProxyProvider<_WorkspaceStackHolder, DocumentEnvironment?>(
+          update: (_, extras, __) => extras.documents,
         ),
         ListenableProxyProvider<
           _WorkspaceStackHolder,

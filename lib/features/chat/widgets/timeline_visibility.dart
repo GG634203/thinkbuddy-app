@@ -129,6 +129,7 @@ const Set<String> _workspaceToolNames = {
   'list_dir',
   'glob',
   'grep',
+  'document_render',
 };
 
 /// Second line under the workspace tool title (path / command / pattern).

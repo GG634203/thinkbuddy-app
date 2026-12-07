@@ -208,6 +208,33 @@ class WorkspaceChannel {
     return FreeSpace.fromMap(_asStringKeyedMap(raw, 'freeSpace'));
   }
 
+  /// 把 APK assets 里的烘焙镜像流式拷到应用私有目录，返回实际 sha256。
+  ///
+  /// 原生侧用 `.part` + rename 原子落地，所以中途被杀不会留下半截文件；
+  /// 但它**不判断 sha256 对不对**——校验交给 Dart，便于区分"截断"和"替换"。
+  Future<BundledAssetCopy> copyBundledAsset({
+    required String assetPath,
+    required String destPath,
+  }) async {
+    final raw = await _invoke('copyBundledAsset', {
+      'assetPath': assetPath,
+      'destPath': destPath,
+    });
+    return BundledAssetCopy.fromMap(
+      _asStringKeyedMap(raw, 'copyBundledAsset'),
+    );
+  }
+
+  /// asset 的原始字节数，用于拷贝前的空间预检（不解压就能读到）。
+  Future<int> bundledAssetSize(String assetPath) async {
+    final raw = await _invoke('bundledAssetSize', {'assetPath': assetPath});
+    if (raw is num) return raw.toInt();
+    throw WorkspaceChannelException(
+      code: 'workspace',
+      message: 'bundledAssetSize returned no size',
+    );
+  }
+
   Future<void> keepScreenOn(bool enabled) async {
     await _invoke('keepScreenOn', {'enabled': enabled});
   }
@@ -445,6 +472,30 @@ class FreeSpace {
     return FreeSpace(
       freeBytes: _readInt(map['freeBytes']) ?? 0,
       totalBytes: _readInt(map['totalBytes']) ?? 0,
+    );
+  }
+}
+
+/// `copyBundledAsset` 的结果：落在哪、多大、实际 sha256 是多少。
+///
+/// 校验是调用方的事：这里如实报告，方便把"文件被截断"（bytes 偏小）
+/// 和"文件被替换"（bytes 正常但 sha 不符）区分开。
+class BundledAssetCopy {
+  const BundledAssetCopy({
+    required this.sha256,
+    required this.bytes,
+    this.ok = true,
+  });
+
+  final String sha256;
+  final int bytes;
+  final bool ok;
+
+  factory BundledAssetCopy.fromMap(Map<String, Object?> map) {
+    return BundledAssetCopy(
+      sha256: _readString(map['sha256']) ?? '',
+      bytes: _readInt(map['bytes']) ?? 0,
+      ok: map['ok'] != false,
     );
   }
 }

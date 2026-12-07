@@ -169,6 +169,7 @@ IconData workspaceToolIcon(String toolName) {
     'list_dir' => Lucide.FolderOpen,
     'glob' => Lucide.FileSearch,
     'grep' => Lucide.TextSearch,
+    'document_render' => Lucide.FileText,
     _ => Lucide.Wrench,
   };
 }

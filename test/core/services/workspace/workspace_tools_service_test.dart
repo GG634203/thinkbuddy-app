@@ -578,7 +578,16 @@ void main() {
       var enabled = true;
       final tools = WorkspaceToolsService(isToolEnabled: (_, _) => enabled);
       final context = ctx();
-      expect(tools.buildToolDefinitions(context), hasLength(8));
+      // Tied to the registry constant: every registered workspace tool must get
+      // exactly one definition, so adding a tool never invalidates this test.
+      // document_render is the one exception here: it needs a
+      // DocumentEnvironment, and this service was built without one.
+      final defs = tools.buildToolDefinitions(context);
+      expect(defs, hasLength(WorkspaceToolsService.toolNames.length - 1));
+      expect(
+        defs.map((definition) => (definition['function'] as Map)['name']),
+        isNot(contains('document_render')),
+      );
       enabled = false;
       expect(
         jsonOf(

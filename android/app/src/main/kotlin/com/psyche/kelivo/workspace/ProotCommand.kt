@@ -87,6 +87,14 @@ object ProotCommand {
         // PRoot bindings are writable. The app and file tools enforce the
         // user's read-only preference; arbitrary shell programs are not isolated.
         argv += listOf("-b", "/dev", "-b", "/proc", "-b", "/sys")
+        // PDF 要嵌中文字体，而镜像里不带字体（多 55MB 不值得）：
+        // 把宿主系统字目录绑进来，guest 才看得到 CJK 字体。
+        // 注意 proot 的 -b 没有只读选项，这个绑定是可写的（和 /dev /proc /sys 同性质）——
+        // 字体被改写不会破坏系统（系统字体目录本身非 root 写不进去）。
+        // 不存在时不绑定：宁可不绑，也不要让 proot 因为 -b 失败而整条命令起不来。
+        if (File("/system/fonts").isDirectory) {
+            argv += listOf("-b", "/system/fonts")
+        }
         argv += listOf("/usr/bin/env", "-i")
 
         val guestEnv = LinkedHashMap(env)

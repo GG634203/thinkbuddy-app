@@ -135,6 +135,17 @@ class WorkspacePlugin(private val context: Context) {
                         }
                     }
                     "extractRootfs" -> runAsync(result) { extractRootfs(asMap(call.arguments)) }
+                    // 内置烘焙镜像：把 APK assets 里的 tar.gz 流式拷到应用私有目录。
+                    // 走 runAsync 是因为 48MB 拷贝要 2~4s，主线程会 ANR。
+                    "copyBundledAsset" -> runAsync(result, "bundled_asset_failed") {
+                        copyBundledAsset(asMap(call.arguments))
+                    }
+                    "bundledAssetSize" -> {
+                        // 参数校验留在主线程（立刻回 invalid_args），读长度丢到后台：
+                        // 万一 asset 是压缩存储，assetSize() 会把整个文件读一遍，主线程会 ANR。
+                        val assetPath = requiredString(asMap(call.arguments), "assetPath")
+                        runAsync(result) { BundledRootfs.assetSize(context, assetPath) }
+                    }
                     "deleteEnvironmentDirectory" -> {
                         require(environmentBusy) { "environment must be stopped before cleanup" }
                         runAsync(result, "cleanup_failed") {
@@ -274,6 +285,23 @@ class WorkspacePlugin(private val context: Context) {
             )
         }
         return mapOf("ok" to true)
+    }
+
+    private fun copyBundledAsset(args: Map<*, *>): Map<String, Any> {
+        val assetPath = requiredString(args, "assetPath")
+        val destPath = requiredString(args, "destPath")
+        // 只允许写到应用私有目录：否则这个方法等于一个任意文件写入入口。
+        val filesDir = context.filesDir.canonicalPath
+        val dest = File(destPath).canonicalFile
+        require(dest.path.startsWith(filesDir + File.separator)) {
+            "destination outside app storage: $destPath"
+        }
+        val digest = BundledRootfs.copy(context, assetPath, dest)
+        return mapOf(
+            "ok" to true,
+            "sha256" to digest,
+            "bytes" to dest.length(),
+        )
     }
 
     private fun patchRootfs(args: Map<*, *>): Map<String, Any> {

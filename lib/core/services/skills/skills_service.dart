@@ -129,6 +129,16 @@ class SkillsService extends ChangeNotifier {
       'references/semantics.md',
       'references/web.md',
     ],
+    'documents': [
+      'SKILL.md',
+      'requirements.txt',
+      'ir.py',
+      'render.py',
+      'render_docx.py',
+      'render_pdf.py',
+      'render_pptx.py',
+      'fonts/README.md',
+    ],
   };
 
   Future<void> _seedBundledSkill(

@@ -250,6 +250,10 @@ flutter:
     - assets/skills/skill-creator/
     - assets/skills/visualize/
     - assets/skills/visualize/references/
+    # 文档生成 skill（SKILL.md + 渲染器）。烘焙镜像不进这里——
+    # 它在 android/app/src/main/assets/rootfs/，走原生 openFd 零拷贝，见 BundledRootfs.kt
+    - assets/skills/documents/
+    - assets/skills/documents/fonts/
     - assets/personas/
     - assets/model_catalog/models_dev.json
   #   - images/a_dot_ham.jpeg

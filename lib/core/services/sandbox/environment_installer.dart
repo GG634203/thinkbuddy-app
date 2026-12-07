@@ -347,7 +347,9 @@ class EnvironmentInstaller implements EnvironmentManager {
     final local = selectedSource == RootfsDownloadSource.local;
     final customUrl = env.downloadUrl;
     final localPath = env.localArchivePath;
-    _minFreeBytes = local ? 64 * 1024 * 1024 : image.minFreeBytes;
+    // local 源不再假设"用户手挑的小 tar"：内置烘焙镜像也是 local，
+    // 而且它有 ~48MB / 解压后 200MB+。下限与系数都必须按这个量级来。
+    _minFreeBytes = local ? (700 * 1024 * 1024) : image.minFreeBytes;
     final probe = await _safeProbe();
     if (!probe.supported) {
       await _fail(EnvironmentError.prootMissing);
@@ -388,7 +390,10 @@ class EnvironmentInstaller implements EnvironmentManager {
         return;
       }
       format = detected;
-      if (space.freeBytes < max(_minFreeBytes, await archive.length() * 4)) {
+      // 解压后 ≈ 原始 tar 的 4~5 倍（48MB gz → 207MB 解压，实测见 docgen-ci/MEASUREMENTS.md）。
+      // 系数 5 再加 100MB 余量，宁可提前拒绝，也不要解压到一半 IOException。
+      final localNeed = await archive.length() * 5 + 100 * 1024 * 1024;
+      if (space.freeBytes < max(_minFreeBytes, localNeed)) {
         await _fail(EnvironmentError.insufficientDisk);
         return;
       }
@@ -546,6 +551,10 @@ class EnvironmentInstaller implements EnvironmentManager {
       previous,
       deletingRootfsDir,
       if (!local) downloadsDir,
+      // local 源不动 downloadsDir（那里可能是用户自己挑的 tar，删了就是删用户文件），
+      // 但内置镜像的临时副本是我们自己拷贝的，不清就每人白占一份镜像的磁盘。
+      // 与 BundledRootfs.kt 的 `.part` 清理形成双保险。
+      if (local) Directory(p.join(_requireEnvDir().path, 'bundled-tmp')),
     ]) {
       try {
         await _deleteIfExists(directory);

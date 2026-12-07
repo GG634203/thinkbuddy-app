@@ -119,7 +119,14 @@ void main() {
       isToolModel: (_, __) => true,
       workspaceContext: context(),
     );
-    expect(withCtx.map(nameOf), containsAll(WorkspaceToolsService.toolNames));
+    // document_render is platform-gated: it is hidden unless the stack provides
+    // a DocumentEnvironment, and this fallback service has none.
+    expect(
+      withCtx.map(nameOf),
+      containsAll(
+        WorkspaceToolsService.toolNames.difference(const {'document_render'}),
+      ),
+    );
 
     final withHistory = service.buildToolDefinitions(
       settings,

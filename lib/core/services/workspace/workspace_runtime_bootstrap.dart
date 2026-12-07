@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import 'package:Kelivo/core/providers/environment_provider.dart';
+import 'package:Kelivo/core/services/documents/document_environment.dart';
 import 'package:Kelivo/core/services/sandbox/environment_manager.dart';
 import 'package:Kelivo/core/services/sandbox/mirror_service.dart';
 import 'package:Kelivo/core/services/sandbox/mobile_workspace_bootstrap.dart';
@@ -18,12 +19,17 @@ class WorkspaceStack {
     this.environmentManager,
     this.mirrors,
     this.dependencies,
+    this.documents,
   });
 
   final EnvironmentDependencies? dependencies;
   final WorkspaceRuntime? runtime;
   final EnvironmentManager? environmentManager;
   final MirrorService? mirrors;
+
+  /// Document renderer for `document_render`; null on every platform without a
+  /// bundled rootfs image (desktop, iOS, web).
+  final DocumentEnvironment? documents;
 }
 
 /// Builds the process-wide workspace stack for the current platform.
@@ -53,6 +59,7 @@ Future<WorkspaceStack> createWorkspaceStack({
     environmentManager: mobile.manager,
     mirrors: mobile.mirrors,
     dependencies: mobile.dependencies,
+    documents: mobile.documents,
   );
 }
 

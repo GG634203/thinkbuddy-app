@@ -2,6 +2,7 @@ import 'package:Kelivo/core/services/sandbox/environment_dependencies.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:Kelivo/core/providers/environment_provider.dart';
+import 'package:Kelivo/core/services/documents/document_environment.dart';
 import 'package:Kelivo/core/services/sandbox/android_proot_runtime.dart';
 import 'package:Kelivo/core/services/sandbox/environment_installer.dart';
 import 'package:Kelivo/core/services/sandbox/environment_manager.dart';
@@ -11,6 +12,7 @@ import 'package:Kelivo/core/services/sandbox/mirror_service.dart';
 import 'package:Kelivo/core/services/sandbox/mirror_speed_test.dart';
 import 'package:Kelivo/core/services/sandbox/rootfs_source.dart';
 import 'package:Kelivo/core/services/sandbox/workspace_channel.dart';
+import 'package:Kelivo/core/services/workspace/workspace_paths.dart';
 import 'package:Kelivo/core/services/workspace/workspace_runtime.dart';
 import 'package:Kelivo/utils/app_directories.dart';
 
@@ -21,6 +23,7 @@ class MobileWorkspaceStack {
     required this.mirrors,
     required this.channel,
     required this.dependencies,
+    required this.documents,
   });
 
   final EnvironmentDependencies dependencies;
@@ -28,6 +31,9 @@ class MobileWorkspaceStack {
   final EnvironmentManager manager;
   final MirrorService mirrors;
   final WorkspaceChannel channel;
+
+  /// Null when the platform has no bundled rootfs image (iOS/iSH).
+  final DocumentEnvironment? documents;
 }
 
 /// Builds the Android / iOS workspace stack. Returns null on other platforms.
@@ -48,12 +54,13 @@ Future<MobileWorkspaceStack?> createMobileWorkspaceStack({
 Future<MobileWorkspaceStack> _android(EnvironmentProvider env) async {
   final channel = WorkspaceChannel();
   final speedTest = MirrorSpeedTest();
+  final environmentDir = await AppDirectories.getEnvironmentDirectory();
   final installer = EnvironmentInstaller(
     channel: channel,
     env: env,
     source: RootfsSource(),
     speedTest: speedTest,
-    environmentDir: await AppDirectories.getEnvironmentDirectory(),
+    environmentDir: environmentDir,
   );
   await installer.recoverInterruptedInstall();
   final runtime = AndroidProotRuntime(
@@ -80,6 +87,14 @@ Future<MobileWorkspaceStack> _android(EnvironmentProvider env) async {
     manager: installer,
     mirrors: mirrors,
     channel: channel,
+    documents: DocumentEnvironment(
+      channel: channel,
+      installer: installer,
+      env: env,
+      runtime: runtime,
+      environmentDir: environmentDir,
+      skillsGuestDir: '${WorkspacePaths.guestSkills}/documents',
+    ),
   );
 }
 
@@ -106,6 +121,8 @@ Future<MobileWorkspaceStack> _ios(EnvironmentProvider env) async {
     manager: manager,
     mirrors: mirrors,
     channel: channel,
+    // iSH cannot run the bundled rootfs image, so there is no document runtime.
+    documents: null,
   );
 }
 
