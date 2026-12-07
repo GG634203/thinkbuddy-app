@@ -48,6 +48,20 @@ app.*.map.json
 # Termux PRoot / talloc / shmem ELFs fetched by tool/fetch_proot.sh
 android/app/src/main/jniLibs/**/*.so
 
+# 内置文档镜像（48MB 二进制）。由 CI 构建、经 docgen-ci/apply-image.sh 落到这里，
+# 不进版本库：谁 clone 都要自己跑一次那个脚本，否则仓库每个 clone 多背 48MB、
+# 而且每次换镜像都是一次 48MB 的不可回退提交。
+/android/app/src/main/assets/rootfs/*.tar.gz
+/android/app/src/main/assets/rootfs/*.tar.xz
+/android/app/src/main/assets/rootfs/*.sha256
+
+# 签名材料：android/.gitignore 已覆盖 android/ 内的，这里兜住根目录和其他位置。
+# （CI 会把 SIGN_KEYSTORE_BASE64 解到 android/app/key.jks，那条路径也命中这里）
+*.jks
+*.keystore
+key.properties
+keystore.properties
+
 pubspec.lock
 # Commit lockfiles for the packages checked by CI.
 !/pubspec.lock
