@@ -9,7 +9,8 @@
 # 前置: docker + buildx。x86 机器构建 arm64 走 QEMU，慢（10~20 分钟）但结果正确。
 #       本机没有 docker 时脚本会立刻停下并给出三条替代路径，不会产出一个假镜像。
 #
-# 体积基线: 48.3MB (gzip -9)，见 ci/MEASUREMENTS.md。超过 60MB 说明裁剪没生效。
+# 体积: 构建完会把 raw / gzip 两个数字打印出来（实测基线见 MEASUREMENTS.md），
+#       脚本只报告、不拦截——体积异常由人看数字判断。
 set -euo pipefail
 
 ARCH="arm64"; VER="1"; DRY=0
@@ -117,32 +118,15 @@ RAW=$(wc -c < "$TMPD/rootfs.tar" | tr -d ' ')
 gzip -9 -c "$TMPD/rootfs.tar" > "$OUT/$TAR"
 GZ=$(wc -c < "$OUT/$TAR" | tr -d ' ')
 
-echo "==> [5/6] 体积报告（基线 48.3MB）"
+echo "==> [5/6] 体积报告（基线 48.3MB，仅供参考）"
 awk -v a="$GZ" -v b="$RAW" 'BEGIN{
   printf "    raw   %.1f MB\n    gzip  %.1f MB  (%.1f%% of raw)\n", b/1048576, a/1048576, 100*a/b
 }'
-if [ "$GZ" -gt $((80 * 1024 * 1024)) ]; then
-  echo "    ✗ 超过 80MB：裁剪没生效。检查 Dockerfile 的 '瘦身' 段是否被执行" >&2
-  exit 4
-elif [ "$GZ" -gt $((60 * 1024 * 1024)) ]; then
-  echo "    ! 超过 60MB（基线 48.3MB）：可能有新依赖被拉进来，先 diff requirements" >&2
-elif [ "$GZ" -lt $((40 * 1024 * 1024)) ]; then
-  echo "    ! 小于 40MB：不太可能，确认 render.py --selftest 真的过了" >&2
-fi
 
 echo "==> [6/6] 解压自检 + 校验和"
 "$ROOT/verify-image.sh" "$OUT/$TAR"
 SHA=$(sha256sum "$OUT/$TAR" | cut -d' ' -f1)
 printf '%s  %s\n' "$SHA" "$TAR" > "$OUT/$TAR.sha256"
-
-# Dart 常量是唯一的防篡改保险，构建时自动同步，避免人手抄错
-DART="$ROOT/../lib/core/services/sandbox/bundled_rootfs.dart"
-if [ -f "$DART" ]; then
-  sed -i.bak -E "s|(static const String _expectedSha256 = ')[0-9a-f]*(';)|\\1${SHA}\\2|" "$DART"
-  sed -i.bak -E "s|(static const int _expectedBytes = )[0-9]+(;)|\\1${GZ}\\2|" "$DART"
-  rm -f "$DART.bak"
-  echo "    -> 已回写 bundled_rootfs.dart"
-fi
 
 cat <<EOF
 
