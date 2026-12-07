@@ -30,7 +30,9 @@ class BundledRootfs {
   /// 压缩格式，RootfsSource.archiveFormat 认这个后缀。
   static const String format = 'tar.gz';
 
-  /// 由 ci/build-image.sh 构建时自动回写。手动改动前先看那个脚本。
+  /// 由 docgen-ci/apply-image.sh 手动回写（CI 出 tar → 本地跑脚本落地）。
+  /// 想手工改也可以，但**不要动 _checksumUnset**：两者占位值是同一个 64 个 0
+  /// 字面量，把哨兵一起改掉会让下面的"是否已设置"判断恒真/恒假。
   /// 这是"镜像没被截断/没被替换"的唯一保险，不能省。
   static const String _expectedSha256 =
       '0000000000000000000000000000000000000000000000000000000000000000';
