@@ -114,7 +114,7 @@ class ScheduledTaskTextExecutor implements ScheduledTaskPreparation {
                     .modelOverrides[model.modelId],
               },
               if (conversation == null)
-                'newConversationExtras': chat.newConversationExtras?.call(
+                'newConversationExtras': chat.extrasForAutomationConversation(
                   assistant.id,
                 ),
               'prompts': await promptConfiguration(assistant.id),
@@ -231,8 +231,7 @@ class ScheduledTaskTextExecutor implements ScheduledTaskPreparation {
           assistantId: task.assistantId,
           createdAt: run.scheduledFor,
           updatedAt: run.scheduledFor,
-          extras:
-              chat.newConversationExtras?.call(task.assistantId) ?? const {},
+          extras: chat.extrasForAutomationConversation(task.assistantId),
         );
     await chat.publishScheduledMessages(
       conversation: conversation,

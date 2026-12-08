@@ -1505,7 +1505,7 @@
   "searchServicesPageWebFetchProviderSubtitle": "이 서비스의 API Key와 할당량을 사용합니다",
   "searchServicesPageWebFetchOff": "끔",
   "searchServicesPageWebFetchOffSubtitle": "검색만 하고 페이지는 읽지 않음",
-  "searchServicesPageWebFetchFooter": "웹 검색을 켜면 모델이 페이지 전체 내용도 읽을 수 있습니다. 검색 서비스가 페이지를 읽을 수 없을 때는 로컬 읽기를 사용하며, 로컬 읽기는 JavaScript가 필요한 페이지나 봇 차단이 있는 페이지를 처리할 수 없습니다.\n\n여기서 설정한 페이지 리더를 사용하는 경우, 도구 중복을 피하려면 설정 → MCP에서 내장 @kelivo/fetch를 비활성화하세요. 여기서 설정한 페이지 리더는 계속 정상 작동합니다.",
+  "searchServicesPageWebFetchFooter": "웹 검색을 켜면 모델이 페이지 전체 내용도 읽을 수 있습니다. 검색 서비스가 페이지를 읽을 수 없을 때는 로컬 읽기를 사용하며, 로컬 읽기는 JavaScript가 필요한 페이지나 봇 차단이 있는 페이지를 처리할 수 없습니다.\n\n여기서 설정한 페이지 리더를 사용하는 경우, 도구 중복을 피하려면 설정 → MCP에서 내장 {server}를 비활성화하세요. 여기서 설정한 페이지 리더는 계속 정상 작동합니다.",
   "searchServicesPageWebFetchSupported": "웹 페이지 읽기 지원",
   "searchServicesPageMaxResults": "최대 결과 수",
   "searchServicesPageTimeoutSeconds": "시간 제한(초)",
@@ -3177,6 +3177,9 @@
   "workspaceEnvNativeShellPath": "셸: {path}",
   "workspaceEnvNativeShellApproval": "승인 요청 모드에서는 셸 도구에 승인이 필요합니다.",
   "workspaceEnvDownloadProgress": "{downloaded} / {total} MB ({percent}%)",
+  "docgenWarmupPreparing": "문서 실행 환경을 준비하는 중입니다 (약 1분)",
+  "docgenWarmupPreparingPercent": "문서 실행 환경을 준비하는 중입니다 (약 1분) · {percent}%",
+  "docgenWarmupFailed": "문서 실행 환경을 준비하지 못했습니다. 탭하여 환경 설정을 여세요.",
   "workspaceEnvMirrorsFailed": "미러를 감지할 수 없습니다",
   "workspaceEnvCategoryApt": "APT",
   "workspaceEnvCategoryApk": "APK",
@@ -5703,5 +5706,6 @@
   "tokenUsageMultiRequest": "여러 요청이 있는 답변",
   "tokenUsageShowWholeTurn": "전체 턴 누적 표시",
   "tokenUsagePreviewMobile": "그러면 서버에서 중복을 식별하고 제거할 수 있습니다.",
-  "tokenUsagePreviewDesktop": "반복문 밖으로 옮겨 세 번의 재시도가 같은 키를 공유하게 하면 서버에서 중복을 식별하고 제거할 수 있습니다."
+  "tokenUsagePreviewDesktop": "반복문 밖으로 옮겨 세 번의 재시도가 같은 키를 공유하게 하면 서버에서 중복을 식별하고 제거할 수 있습니다.",
+  "workspaceDefaultName": "문서"
 }

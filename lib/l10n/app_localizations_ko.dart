@@ -4924,8 +4924,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get searchServicesPageWebFetchOffSubtitle => '검색만 하고 페이지는 읽지 않음';
 
   @override
-  String get searchServicesPageWebFetchFooter =>
-      '웹 검색을 켜면 모델이 페이지 전체 내용도 읽을 수 있습니다. 검색 서비스가 페이지를 읽을 수 없을 때는 로컬 읽기를 사용하며, 로컬 읽기는 JavaScript가 필요한 페이지나 봇 차단이 있는 페이지를 처리할 수 없습니다.\n\n여기서 설정한 페이지 리더를 사용하는 경우, 도구 중복을 피하려면 설정 → MCP에서 내장 @kelivo/fetch를 비활성화하세요. 여기서 설정한 페이지 리더는 계속 정상 작동합니다.';
+  String searchServicesPageWebFetchFooter(String server) {
+    return '웹 검색을 켜면 모델이 페이지 전체 내용도 읽을 수 있습니다. 검색 서비스가 페이지를 읽을 수 없을 때는 로컬 읽기를 사용하며, 로컬 읽기는 JavaScript가 필요한 페이지나 봇 차단이 있는 페이지를 처리할 수 없습니다.\n\n여기서 설정한 페이지 리더를 사용하는 경우, 도구 중복을 피하려면 설정 → MCP에서 내장 $server를 비활성화하세요. 여기서 설정한 페이지 리더는 계속 정상 작동합니다.';
+  }
 
   @override
   String get searchServicesPageWebFetchSupported => '웹 페이지 읽기 지원';
@@ -10464,6 +10465,17 @@ class AppLocalizationsKo extends AppLocalizations {
   ) {
     return '$downloaded / $total MB ($percent%)';
   }
+
+  @override
+  String get docgenWarmupPreparing => '문서 실행 환경을 준비하는 중입니다 (약 1분)';
+
+  @override
+  String docgenWarmupPreparingPercent(int percent) {
+    return '문서 실행 환경을 준비하는 중입니다 (약 1분) · $percent%';
+  }
+
+  @override
+  String get docgenWarmupFailed => '문서 실행 환경을 준비하지 못했습니다. 탭하여 환경 설정을 여세요.';
 
   @override
   String get workspaceEnvMirrorsFailed => '미러를 감지할 수 없습니다';
@@ -19260,4 +19272,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get accountBalanceUnavailable => 'Unavailable';
+
+  @override
+  String get workspaceDefaultName => '문서';
 }

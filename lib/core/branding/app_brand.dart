@@ -4,10 +4,24 @@
 /// OAuth scheme, `kelivo://` file URIs, the `.kelivo` sandbox directory, MCP
 /// `kelivo_fetch`) stay unchanged: renaming them would break existing local data,
 /// deep links, and the OAuth round trip.
+///
+/// That split applies to the built-in fetch MCP server too: `kelivo_fetch` is a
+/// stable id, and only its user-visible name follows [appName].
 class AppBrand {
   const AppBrand._();
 
   static const String appName = 'ThinkBuddy';
+
+  /// User-visible name of the built-in fetch MCP server.
+  ///
+  /// Display only. The server keeps the stable id `kelivo_fetch`, so a future
+  /// rebrand never invalidates persisted MCP configuration or tool mappings.
+  static String get builtinFetchMcpName => '@${appName.toLowerCase()}/fetch';
+
+  /// Display name persisted by builds that shipped before the brand rename.
+  ///
+  /// Only ever compared against, never written.
+  static const String legacyBuiltinFetchMcpName = '@kelivo/fetch';
 
   /// Owl mark used on the sign-in screen and as the provider avatar.
   static const String logoAsset = 'assets/branding/thinkbuddy_logo.png';

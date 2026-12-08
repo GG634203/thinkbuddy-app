@@ -2489,7 +2489,7 @@
   "searchServicesPageWebFetchProviderSubtitle": "Uses this service's API key and quota",
   "searchServicesPageWebFetchOff": "Off",
   "searchServicesPageWebFetchOffSubtitle": "Search only, without reading pages",
-  "searchServicesPageWebFetchFooter": "With web search on, the model can also read full pages. When the search service can't read pages, local reading is used, which can't handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in @kelivo/fetch in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.",
+  "searchServicesPageWebFetchFooter": "With web search on, the model can also read full pages. When the search service can't read pages, local reading is used, which can't handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in {server} in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.",
   "searchServicesPageWebFetchSupported": "Can read web pages",
   "searchServicesPageMaxResults": "Max Results",
   "searchServicesPageTimeoutSeconds": "Timeout (seconds)",
@@ -5344,6 +5344,17 @@
     },
     "description": "Download progress line showing downloaded and total megabytes plus percentage; {downloaded}, {total}, and {percent} are filled in."
   },
+  "docgenWarmupPreparing": "Preparing the document engine (about 1 minute)",
+  "docgenWarmupPreparingPercent": "Preparing the document engine (about 1 minute) · {percent}%",
+  "@docgenWarmupPreparingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    },
+    "description": "Progress label shown while the bundled document runtime installs ahead of the first document_render call. {percent} is 0-100."
+  },
+  "docgenWarmupFailed": "The document engine could not be prepared. Tap to open environment settings.",
   "workspaceEnvMirrorsFailed": "Could not detect mirrors",
   "workspaceEnvCategoryApt": "APT",
   "workspaceEnvCategoryApk": "APK",
@@ -13286,7 +13297,12 @@
     "description": "Subtitle explaining that with fetching off, the model only searches and does not read pages."
   },
   "@searchServicesPageWebFetchFooter": {
-    "description": "Explanatory footer text about web fetching behavior and a note to disable the built-in @kelivo/fetch MCP tool to avoid overlap."
+    "description": "Explanatory footer text about web fetching behavior and a note to disable the built-in fetch MCP server to avoid overlap.",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
   },
   "@searchServicesPageWebFetchSupported": {
     "description": "Tooltip/semantic label on an icon indicating a search service supports reading web pages."
@@ -25776,5 +25792,9 @@
   "accountBalanceUnavailable": "Unavailable",
   "@accountBalanceUnavailable": {
     "description": "Placeholder on the account page when the balance cannot be loaded."
+  },
+  "workspaceDefaultName": "Documents",
+  "@workspaceDefaultName": {
+    "description": "Name of the workspace created automatically on first launch so document tools have somewhere to write. Editable by the user afterwards."
   }
 }

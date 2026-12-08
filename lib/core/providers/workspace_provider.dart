@@ -29,6 +29,25 @@ class WorkspaceProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Most recently active workspace, or null when the list is empty.
+  ///
+  /// Recency is [Workspace.lastUsedAt] with [Workspace.createdAt] as the
+  /// fallback: a freshly created (or imported) workspace has never been used,
+  /// and treating that null as "oldest" would hand callers the wrong row.
+  /// Ties keep insertion order, so the result is stable across calls.
+  Workspace? get mostRecentlyUsed {
+    Workspace? best;
+    DateTime? bestAt;
+    for (final workspace in _workspaces) {
+      final at = workspace.lastUsedAt ?? workspace.createdAt;
+      if (bestAt == null || at.isAfter(bestAt)) {
+        best = workspace;
+        bestAt = at;
+      }
+    }
+    return best;
+  }
+
   Future<void> _load() async {
     try {
       final entities = await store.listByKind(
@@ -115,6 +134,18 @@ class WorkspaceProvider extends ChangeNotifier {
       );
     }
     notifyListeners();
+  }
+
+  /// Guarantees a workspace exists, creating [name] when the list is empty.
+  ///
+  /// Callers: Android startup, so `document_render` has somewhere to write even
+  /// before the user binds a workspace by hand. Existing installs keep working
+  /// off their most recently used workspace instead of gaining a new one.
+  Future<Workspace> ensureDefault({required String name}) async {
+    await loaded;
+    final existing = mostRecentlyUsed;
+    if (existing != null) return existing;
+    return create(name: name);
   }
 
   Future<void> touchLastUsed(String id) async {

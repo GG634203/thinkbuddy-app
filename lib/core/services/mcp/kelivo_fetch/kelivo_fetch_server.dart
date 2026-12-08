@@ -8,7 +8,9 @@ import 'package:html/dom.dart' as dom;
 import 'package:html2md/html2md.dart' as html2md;
 import 'package:mcp_client/mcp_client.dart' as mcp;
 
-/// @kelivo/fetch — In-memory MCP server engine and transport (Flutter/Dart)
+import '../../../branding/app_brand.dart';
+
+/// Built-in fetch MCP server engine and transport (Flutter/Dart)
 ///
 /// Provides one token-conscious `fetch` tool. HTML is simplified to Markdown
 /// by default, while raw content requires an explicit opt-in. Responses are
@@ -360,7 +362,7 @@ class KelivoFetcher {
   };
 }
 
-/// Minimal JSON-RPC server for MCP that serves @kelivo/fetch tools.
+/// Minimal JSON-RPC server for MCP that serves the built-in fetch tools.
 class KelivoFetchMcpServerEngine {
   bool _closed = false;
 
@@ -395,7 +397,12 @@ class KelivoFetchMcpServerEngine {
           return _ok(
             id,
             result: {
-              'serverInfo': {'name': '@kelivo/fetch', 'version': '0.2.0'},
+              // The engine reports the product-visible server name; its stable
+              // identity is the `kelivo_fetch` server id, not this string.
+              'serverInfo': {
+                'name': AppBrand.builtinFetchMcpName,
+                'version': '0.2.0',
+              },
               'protocolVersion': mcp.McpProtocol.defaultVersion,
               // Only tools capability is advertised for this minimal server
               'capabilities': {

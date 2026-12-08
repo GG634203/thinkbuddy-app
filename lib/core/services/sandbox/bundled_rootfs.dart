@@ -153,16 +153,18 @@ class BundledRootfs {
 
       ok = env.state.phase == EnvironmentPhase.ready;
     } catch (e, s) {
-      FlutterLogger.log('bundled rootfs install failed: $e\n$s',
-          tag: 'BundledRootfs');
+      FlutterLogger.log(
+        'bundled rootfs install failed: $e\n$s',
+        tag: 'BundledRootfs',
+      );
       ok = false;
     } finally {
       // ④ 一定要删：50~100MB 的临时副本，不清就是每用户白占一份。
       await _deleteQuietly(target);
-      if (!ok) {
-        // 失败时把选择重置回 automatic，避免下次启动仍指向已删除的文件
-        await _resetSelectionQuietly(env);
-      }
+      // 无论成败都把选择还原成 automatic：成功后留着 local 会让预热守卫永久失效
+      // （document_warmup.dart 要求 downloadSource == automatic），并留一个指向已
+      // 删除临时文件的 localArchivePath（环境页点"安装"会因此静默失败）。
+      await _resetSelectionQuietly(env);
     }
     return ok;
   }

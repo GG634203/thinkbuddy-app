@@ -1505,7 +1505,7 @@
   "searchServicesPageWebFetchProviderSubtitle": "Bu hizmetin API anahtarını ve kotasını kullanır",
   "searchServicesPageWebFetchOff": "Kapalı",
   "searchServicesPageWebFetchOffSubtitle": "Yalnızca arama, sayfalar okunmaz",
-  "searchServicesPageWebFetchFooter": "Web araması açıkken model tam sayfaları da okuyabilir. Arama hizmeti sayfaları okuyamadığında yerel okuma kullanılır; bu yöntem JavaScript gerektiren veya botları engelleyen sayfaları işleyemez.\n\nBurada yapılandırılan sayfa okuyucuyu kullanıyorsanız, araçların çakışmasını önlemek için Ayarlar → MCP bölümünden yerleşik @kelivo/fetch'i kapatın. Burada yapılandırılan sayfa okuyucu yine de çalışır.",
+  "searchServicesPageWebFetchFooter": "Web araması açıkken model tam sayfaları da okuyabilir. Arama hizmeti sayfaları okuyamadığında yerel okuma kullanılır; bu yöntem JavaScript gerektiren veya botları engelleyen sayfaları işleyemez.\n\nBurada yapılandırılan sayfa okuyucuyu kullanıyorsanız, araçların çakışmasını önlemek için Ayarlar → MCP bölümünden yerleşik {server}'i kapatın. Burada yapılandırılan sayfa okuyucu yine de çalışır.",
   "searchServicesPageWebFetchSupported": "Web sayfalarını okuyabilir",
   "searchServicesPageMaxResults": "Maksimum Sonuç",
   "searchServicesPageTimeoutSeconds": "Zaman aşımı (saniye)",
@@ -3177,6 +3177,9 @@
   "workspaceEnvNativeShellPath": "Kabuk: {path}",
   "workspaceEnvNativeShellApproval": "Onay isteme modunda kabuk aracı onay gerektirir.",
   "workspaceEnvDownloadProgress": "{downloaded} / {total} MB (%{percent})",
+  "docgenWarmupPreparing": "Belge motoru hazırlanıyor (yaklaşık 1 dakika)",
+  "docgenWarmupPreparingPercent": "Belge motoru hazırlanıyor (yaklaşık 1 dakika) · %{percent}",
+  "docgenWarmupFailed": "Belge motoru hazırlanamadı. Ortam ayarlarını açmak için dokunun.",
   "workspaceEnvMirrorsFailed": "Aynalar algılanamadı",
   "workspaceEnvCategoryApt": "APT",
   "workspaceEnvCategoryApk": "APK",
@@ -5703,5 +5706,6 @@
   "tokenUsageMultiRequest": "Birden fazla istek içeren yanıtlar",
   "tokenUsageShowWholeTurn": "Tüm tur toplamlarını göster",
   "tokenUsagePreviewMobile": "Sunucu böylece yinelenenleri algılayabilir.",
-  "tokenUsagePreviewDesktop": "Döngünün dışına taşıyın; böylece üç yeniden deneme de aynı anahtarı paylaşır ve sunucu yinelenenleri algılayabilir."
+  "tokenUsagePreviewDesktop": "Döngünün dışına taşıyın; böylece üç yeniden deneme de aynı anahtarı paylaşır ve sunucu yinelenenleri algılayabilir.",
+  "workspaceDefaultName": "Belgeler"
 }

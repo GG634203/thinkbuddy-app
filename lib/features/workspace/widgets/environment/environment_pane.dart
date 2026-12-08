@@ -29,6 +29,7 @@ import 'package:Kelivo/features/workspace/widgets/environment/environment_chrome
 import 'package:Kelivo/features/workspace/widgets/environment/environment_dialogs.dart';
 import 'package:Kelivo/features/workspace/widgets/environment/environment_keys.dart';
 import 'package:Kelivo/features/workspace/widgets/environment/environment_labels.dart';
+import 'package:Kelivo/features/workspace/widgets/environment/document_warmup.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
 import 'package:Kelivo/features/workspace/workspace_layout.dart';
@@ -107,6 +108,9 @@ class _EnvironmentPaneState extends State<EnvironmentPane> {
       if (runtime.lastStatus == null) {
         unawaited(runtime.refresh());
       }
+      // 进环境页即预热文档运行时。守卫全在 warmupDocumentEnvironment 里：
+      // 正在装别的镜像 / 用户手选了镜像源时不抢装，只触发一次。
+      warmupDocumentEnvironment(context);
     });
   }
 
@@ -497,6 +501,13 @@ class _EnvironmentPaneState extends State<EnvironmentPane> {
             state.phase == EnvironmentPhase.error);
 
     return [
+      // 文档运行时预装进度。独立于 _StatusCard：_StatusCard 说的是"沙箱装没装"，
+      // 这里说的是"文档能力这条旁路线在干什么"，所以单独占一行。
+      // 不写 `if (!ready)` 是故意的：`ready` 只代表安装器写完了版本戳，用户装过
+      // 官方 base 镜像时 phase 同样是 ready 但 rootfs 里没有 python3
+      // （document_environment.dart 的 `_hasDocRuntime`），那恰好是最该显示进度的时刻。
+      // `DocumentWarmupBar` 在 idle / ready / unsupported 时自己收成 0 高度。
+      const DocumentWarmupBar(),
       _StatusCard(
         diskUsageBytes: _diskUsageBytes,
         diskUsageTimedOut: _diskUsageTimedOut,

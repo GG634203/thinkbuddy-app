@@ -26,6 +26,7 @@ import 'package:Kelivo/theme/app_semantic_colors.dart';
 import 'package:Kelivo/utils/mcp_structured_image.dart';
 
 import 'chat_surface.dart';
+import 'timeline_visibility.dart';
 
 export 'package:Kelivo/features/workspace/workspace_file_navigation.dart';
 
@@ -938,8 +939,12 @@ class WorkspaceToolCardBody extends StatelessWidget {
         ? workspaceErrorMessage(part, meta, l10n: AppLocalizations.of(context))
         : null;
     final extra = pending == null ? _extra(context, liveRun, meta) : null;
+    // 三个 code 都要给安装入口：只有 'environment_not_ready'（shell）的话，
+    // docgen 的 'document_environment_missing' / 'environment_unavailable'
+    // 失败时卡片上就没有按钮，用户只剩一句英文报错 —— 这正是要修的死胡同。
     final showEnv =
-        meta?.status == 'error' && meta?.code == 'environment_not_ready';
+        meta?.status == 'error' &&
+        workspaceEnvironmentErrorCodes.contains(meta?.code);
     final summary = pending == null && part.toolName != 'view_image'
         ? _WorkspaceToolSummary(part: part, meta: meta, run: liveRun)
         : null;

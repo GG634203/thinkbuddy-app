@@ -345,9 +345,33 @@ class ChatService extends ChangeNotifier {
   /// Optional extras merged into brand-new conversations (not restores).
   Map<String, dynamic> Function(String? assistantId)? newConversationExtras;
 
+  /// Extras for conversations created with nobody watching (scheduled tasks).
+  ///
+  /// Kept separate from [newConversationExtras] because wiring adds a default
+  /// workspace there on Android: a bound workspace advertises `shell`, and a
+  /// sandboxed mobile workspace executes it without approval, which must never
+  /// happen unattended. Falls back to an **empty** map when unset — deliberately
+  /// not [newConversationExtras], whose Android fallback binds a workspace.
+  Map<String, dynamic> Function(String? assistantId)?
+  automationConversationExtras;
+
   Map<String, dynamic> _extrasForNewConversation(String? assistantId) {
     final extras = newConversationExtras?.call(assistantId);
     if (extras == null || extras.isEmpty) {
+      return const <String, dynamic>{};
+    }
+    return ToolPermissionMode.withoutGrant(extras);
+  }
+
+  /// Extras for a conversation an automation is about to create.
+  Map<String, dynamic> extrasForAutomationConversation(String? assistantId) {
+    // 回落值刻意是空 map，不是 newConversationExtras：后者在 Android 上带默认
+    // 工作区（main.dart 的回落闭包），一旦无人值守会话拿到绑定工作区，`shell`
+    // 在沙箱里默认免审批可执行。宁可少绑定，不要多绑定。
+    final extras =
+        automationConversationExtras?.call(assistantId) ??
+        const <String, dynamic>{};
+    if (extras.isEmpty) {
       return const <String, dynamic>{};
     }
     return ToolPermissionMode.withoutGrant(extras);

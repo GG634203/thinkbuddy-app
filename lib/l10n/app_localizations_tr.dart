@@ -5074,8 +5074,9 @@ class AppLocalizationsTr extends AppLocalizations {
       'Yalnızca arama, sayfalar okunmaz';
 
   @override
-  String get searchServicesPageWebFetchFooter =>
-      'Web araması açıkken model tam sayfaları da okuyabilir. Arama hizmeti sayfaları okuyamadığında yerel okuma kullanılır; bu yöntem JavaScript gerektiren veya botları engelleyen sayfaları işleyemez.\n\nBurada yapılandırılan sayfa okuyucuyu kullanıyorsanız, araçların çakışmasını önlemek için Ayarlar → MCP bölümünden yerleşik @kelivo/fetch\'i kapatın. Burada yapılandırılan sayfa okuyucu yine de çalışır.';
+  String searchServicesPageWebFetchFooter(String server) {
+    return 'Web araması açıkken model tam sayfaları da okuyabilir. Arama hizmeti sayfaları okuyamadığında yerel okuma kullanılır; bu yöntem JavaScript gerektiren veya botları engelleyen sayfaları işleyemez.\n\nBurada yapılandırılan sayfa okuyucuyu kullanıyorsanız, araçların çakışmasını önlemek için Ayarlar → MCP bölümünden yerleşik $server\'i kapatın. Burada yapılandırılan sayfa okuyucu yine de çalışır.';
+  }
 
   @override
   String get searchServicesPageWebFetchSupported =>
@@ -10857,6 +10858,19 @@ class AppLocalizationsTr extends AppLocalizations {
   ) {
     return '$downloaded / $total MB (%$percent)';
   }
+
+  @override
+  String get docgenWarmupPreparing =>
+      'Belge motoru hazırlanıyor (yaklaşık 1 dakika)';
+
+  @override
+  String docgenWarmupPreparingPercent(int percent) {
+    return 'Belge motoru hazırlanıyor (yaklaşık 1 dakika) · %$percent';
+  }
+
+  @override
+  String get docgenWarmupFailed =>
+      'Belge motoru hazırlanamadı. Ortam ayarlarını açmak için dokunun.';
 
   @override
   String get workspaceEnvMirrorsFailed => 'Aynalar algılanamadı';
@@ -19970,4 +19984,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get accountBalanceUnavailable => 'Unavailable';
+
+  @override
+  String get workspaceDefaultName => 'Belgeler';
 }

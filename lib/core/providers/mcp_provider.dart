@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:collection/collection.dart';
 import 'package:mcp_client/mcp_client.dart' as mcp;
 import '../database/business_preferences.dart';
+import '../branding/app_brand.dart';
 import '../services/mcp/kelivo_fetch/kelivo_fetch_server.dart';
 import '../services/mcp/mcp_oauth_service.dart';
 import '../services/mcp/stdio_command_resolver.dart';
@@ -668,7 +669,14 @@ class McpProvider extends ChangeNotifier {
         _servers = list;
       } catch (_) {}
     }
-    // Ensure built-in @kelivo/fetch is present by default
+    // An install created before the brand rename persisted the old display
+    // name; rename that one record in place.
+    final migrated = _migrateBuiltinFetchName(_servers);
+    if (migrated != null) {
+      _servers = migrated;
+      await _persistServers(migrated);
+    }
+    // Ensure the built-in fetch server is present by default
     final builtin = _builtinFetchServerIfMissing();
     if (builtin != null) {
       final next = <McpServerConfig>[..._servers, builtin];
@@ -688,18 +696,46 @@ class McpProvider extends ChangeNotifier {
     }
   }
 
+  /// Rename the built-in fetch server that a pre-rename build persisted.
+  ///
+  /// Only the display name moves: id, enabled flag and tools are preserved.
+  /// Returns null when nothing had to change, so the preferences file is not
+  /// rewritten on every launch.
+  List<McpServerConfig>? _migrateBuiltinFetchName(
+    List<McpServerConfig> servers,
+  ) {
+    final displayName = AppBrand.builtinFetchMcpName;
+    if (displayName == AppBrand.legacyBuiltinFetchMcpName) return null;
+    final next = <McpServerConfig>[];
+    var changed = false;
+    for (final server in servers) {
+      if (server.id == 'kelivo_fetch' &&
+          server.name == AppBrand.legacyBuiltinFetchMcpName) {
+        next.add(server.copyWith(name: displayName));
+        changed = true;
+      } else {
+        next.add(server);
+      }
+    }
+    return changed ? next : null;
+  }
+
   McpServerConfig? _builtinFetchServerIfMissing() {
+    final displayName = AppBrand.builtinFetchMcpName;
     final exists = _servers.any(
       (s) =>
           s.transport == McpTransportType.inmemory ||
-          s.name == '@kelivo/fetch' ||
+          s.name == displayName ||
+          // Installs created before the brand rename stored the old name; keep
+          // recognising it so an upgrade does not add a second fetch server.
+          s.name == AppBrand.legacyBuiltinFetchMcpName ||
           s.id == 'kelivo_fetch',
     );
     if (exists) return null;
     return McpServerConfig(
       id: 'kelivo_fetch',
       enabled: true,
-      name: '@kelivo/fetch',
+      name: displayName,
       transport: McpTransportType.inmemory,
       tools: const <McpToolConfig>[], // will refresh on connect
     );
@@ -835,7 +871,7 @@ class McpProvider extends ChangeNotifier {
           final cfg = cfgAny.cast<String, dynamic>();
           final typeLower = (cfg['type'] ?? '').toString().toLowerCase();
           if (typeLower == 'inmemory') {
-            // Built-in @kelivo/fetch control via isActive; ignore name mismatches silently
+            // Built-in fetch server control via isActive; ignore name mismatches silently
             builtinSeen = true;
             builtinEnabled = (cfg['isActive'] as bool?) ?? true;
             return;
@@ -941,12 +977,12 @@ class McpProvider extends ChangeNotifier {
           );
         });
         if (builtinSeen) {
-          // Append single built-in server with fixed id/name
+          // Append the single built-in server with its fixed id
           next.add(
             McpServerConfig(
               id: 'kelivo_fetch',
               enabled: builtinEnabled,
-              name: '@kelivo/fetch',
+              name: AppBrand.builtinFetchMcpName,
               transport: McpTransportType.inmemory,
             ),
           );

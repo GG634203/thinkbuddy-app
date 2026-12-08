@@ -5,15 +5,20 @@ import 'package:Kelivo/core/providers/assistant_provider.dart';
 import 'package:Kelivo/core/services/chat/chat_service.dart';
 
 /// Conversation extras applied when starting a chat with [assistant].
+///
+/// [fallback] is used when the assistant has no default workspace, or when its
+/// default no longer exists (deleted while assistants still point at it).
+/// Callers on platforms that predate automatic binding pass nothing, which
+/// keeps the historical behaviour of leaving the conversation unbound.
 Map<String, dynamic> workspaceExtrasForNewConversation({
   required Assistant? assistant,
   required Workspace? Function(String id) workspaceById,
+  Workspace? fallback,
 }) {
   final workspaceId = assistant?.defaultWorkspaceId;
-  if (workspaceId == null || workspaceId.isEmpty) {
-    return const <String, dynamic>{};
-  }
-  final workspace = workspaceById(workspaceId);
+  final workspace = (workspaceId == null || workspaceId.isEmpty)
+      ? fallback
+      : (workspaceById(workspaceId) ?? fallback);
   if (workspace == null) {
     return const <String, dynamic>{};
   }

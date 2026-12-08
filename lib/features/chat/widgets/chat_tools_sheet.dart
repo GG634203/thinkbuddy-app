@@ -17,6 +17,7 @@ import 'package:Kelivo/core/services/haptics.dart';
 import 'package:Kelivo/features/home/services/local_tool_labels.dart';
 import 'package:Kelivo/features/home/services/local_tool_toggle.dart';
 import 'package:Kelivo/features/home/services/local_tools_service.dart';
+import 'package:Kelivo/features/workspace/widgets/environment/document_warmup.dart';
 import 'package:Kelivo/features/workspace/widgets/workspace_section.dart';
 import 'package:Kelivo/icons/lucide_adapter.dart';
 import 'package:Kelivo/l10n/app_localizations.dart';
@@ -643,7 +644,7 @@ class _McpGroup extends StatelessWidget {
   }
 }
 
-class _WorkspaceGroup extends StatelessWidget {
+class _WorkspaceGroup extends StatefulWidget {
   const _WorkspaceGroup({
     required this.assistantId,
     required this.conversationId,
@@ -659,28 +660,50 @@ class _WorkspaceGroup extends StatelessWidget {
   final VoidCallback? onClose;
 
   @override
+  State<_WorkspaceGroup> createState() => _WorkspaceGroupState();
+}
+
+class _WorkspaceGroupState extends State<_WorkspaceGroup> {
+  /// 预热只做一次。`build` 会因展开/折叠、MCP 状态刷新反复执行，虽然
+  /// `ensureReady()` 自己会去重，但每次重建都调会白刷一堆日志。
+  bool _warmed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // 打开"工具"弹层 = 用户明确要用工具，此时预热文档环境最合适。
+    // 放在 post-frame：首帧 ProxyProvider（main.dart:1104-1106）可能还没把
+    // DocumentEnvironment 建出来，那时 warmupDocumentEnvironment 会静默返回。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _warmed) return;
+      _warmed = true;
+      warmupDocumentEnvironment(context);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return _ToolsGroup(
       key: ChatToolsSheet.workspaceGroupKey,
       title: l10n.workspacesTitle,
       // Only read while folded, where the section's own first row is hidden.
-      summary: expanded ? null : _boundName(context),
-      expanded: expanded,
-      onToggle: onToggle,
+      summary: widget.expanded ? null : _boundName(context),
+      expanded: widget.expanded,
+      onToggle: widget.onToggle,
       children: [
         WorkspaceSection(
-          key: ValueKey<String?>(conversationId),
-          conversationId: conversationId,
-          assistantId: assistantId,
-          onClose: onClose,
+          key: ValueKey<String?>(widget.conversationId),
+          conversationId: widget.conversationId,
+          assistantId: widget.assistantId,
+          onClose: widget.onClose,
         ),
       ],
     );
   }
 
   String? _boundName(BuildContext context) {
-    final id = conversationId;
+    final id = widget.conversationId;
     if (id == null || id.isEmpty) return null;
     Map<String, dynamic> extras = const <String, dynamic>{};
     try {

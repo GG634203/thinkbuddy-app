@@ -9151,11 +9151,11 @@ abstract class AppLocalizations {
   /// **'Search only, without reading pages'**
   String get searchServicesPageWebFetchOffSubtitle;
 
-  /// Explanatory footer text about web fetching behavior and a note to disable the built-in @kelivo/fetch MCP tool to avoid overlap.
+  /// Explanatory footer text about web fetching behavior and a note to disable the built-in fetch MCP server to avoid overlap.
   ///
   /// In en, this message translates to:
-  /// **'With web search on, the model can also read full pages. When the search service can\'t read pages, local reading is used, which can\'t handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in @kelivo/fetch in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.'**
-  String get searchServicesPageWebFetchFooter;
+  /// **'With web search on, the model can also read full pages. When the search service can\'t read pages, local reading is used, which can\'t handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in {server} in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.'**
+  String searchServicesPageWebFetchFooter(String server);
 
   /// Tooltip/semantic label on an icon indicating a search service supports reading web pages.
   ///
@@ -19192,6 +19192,24 @@ abstract class AppLocalizations {
     String total,
     int percent,
   );
+
+  /// No description provided for @docgenWarmupPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the document engine (about 1 minute)'**
+  String get docgenWarmupPreparing;
+
+  /// Progress label shown while the bundled document runtime installs ahead of the first document_render call. {percent} is 0-100.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the document engine (about 1 minute) · {percent}%'**
+  String docgenWarmupPreparingPercent(int percent);
+
+  /// No description provided for @docgenWarmupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The document engine could not be prepared. Tap to open environment settings.'**
+  String get docgenWarmupFailed;
 
   /// Error message shown when mirror detection fails, used both as inline error text and in an error snackbar.
   ///
@@ -34601,6 +34619,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unavailable'**
   String get accountBalanceUnavailable;
+
+  /// Name of the workspace created automatically on first launch so document tools have somewhere to write. Editable by the user afterwards.
+  ///
+  /// In en, this message translates to:
+  /// **'Documents'**
+  String get workspaceDefaultName;
 }
 
 class _AppLocalizationsDelegate

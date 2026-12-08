@@ -1505,7 +1505,7 @@
   "searchServicesPageWebFetchProviderSubtitle": "Использует API-ключ и квоту этого сервиса",
   "searchServicesPageWebFetchOff": "Выкл.",
   "searchServicesPageWebFetchOffSubtitle": "Только поиск, без чтения страниц",
-  "searchServicesPageWebFetchFooter": "При включённом веб-поиске модель также может читать страницы целиком. Если поисковый сервис не умеет читать страницы, используется локальное чтение, которое не справляется со страницами, требующими JavaScript, или блокирующими ботов.\n\nЕсли вы используете настроенное здесь чтение страниц, отключите встроенный @kelivo/fetch в разделе «Настройки → MCP», чтобы инструменты не дублировались. Настроенное здесь чтение страниц продолжит работать.",
+  "searchServicesPageWebFetchFooter": "При включённом веб-поиске модель также может читать страницы целиком. Если поисковый сервис не умеет читать страницы, используется локальное чтение, которое не справляется со страницами, требующими JavaScript, или блокирующими ботов.\n\nЕсли вы используете настроенное здесь чтение страниц, отключите встроенный {server} в разделе «Настройки → MCP», чтобы инструменты не дублировались. Настроенное здесь чтение страниц продолжит работать.",
   "searchServicesPageWebFetchSupported": "Умеет читать веб-страницы",
   "searchServicesPageMaxResults": "Макс. результатов",
   "searchServicesPageTimeoutSeconds": "Тайм-аут (секунды)",
@@ -3177,6 +3177,9 @@
   "workspaceEnvNativeShellPath": "Оболочка: {path}",
   "workspaceEnvNativeShellApproval": "В режиме «Запрашивать подтверждение» инструмент оболочки требует подтверждения.",
   "workspaceEnvDownloadProgress": "{downloaded} / {total} МБ ({percent}%)",
+  "docgenWarmupPreparing": "Подготовка среды документов (около 1 минуты)",
+  "docgenWarmupPreparingPercent": "Подготовка среды документов (около 1 минуты) · {percent} %",
+  "docgenWarmupFailed": "Не удалось подготовить среду документов. Нажмите, чтобы открыть настройки среды.",
   "workspaceEnvMirrorsFailed": "Не удалось обнаружить зеркала",
   "workspaceEnvCategoryApt": "APT",
   "workspaceEnvCategoryApk": "APK",
@@ -5703,5 +5706,6 @@
   "tokenUsageMultiRequest": "Ответы с несколькими запросами",
   "tokenUsageShowWholeTurn": "Показывать итог за весь ход",
   "tokenUsagePreviewMobile": "Тогда сервер сможет обнаружить дубликаты.",
-  "tokenUsagePreviewDesktop": "Вынесите его за пределы цикла, чтобы все три повтора использовали один и тот же ключ и сервер смог обнаружить дубликаты."
+  "tokenUsagePreviewDesktop": "Вынесите его за пределы цикла, чтобы все три повтора использовали один и тот же ключ и сервер смог обнаружить дубликаты.",
+  "workspaceDefaultName": "Документы"
 }

@@ -30,7 +30,8 @@ String buildFunctionCallToolName(String serverName, String toolName) {
   return name;
 }
 
-/// Start the in-memory @kelivo/fetch MCP server and connect a client to it.
+/// Start the built-in `kelivo_fetch` in-memory MCP server and connect a client
+/// to it.
 /// Returns the connected client and a stop() to dispose both ends.
 Future<({mcp.Client client, Future<void> Function() stop})>
 startFetchMcpInMemory() async {
@@ -60,7 +61,9 @@ Future<List<(mcp.Tool tool, String id)>> listFetchTools(
   mcp.Client client,
 ) async {
   final tools = await client.listTools();
-  const serverName = '@kelivo/fetch';
+  // Tool ids derive from the stable server id, never from the display name:
+  // they are persisted in tool preferences.
+  const serverName = 'kelivo_fetch';
   return tools
       .map((t) => (t, buildFunctionCallToolName(serverName, t.name)))
       .toList(growable: false);

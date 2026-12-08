@@ -345,11 +345,41 @@ int _workspaceEstimateTailLineCount(
   return lines.length > 4 ? 4 : lines.length;
 }
 
+/// Tool error codes that mean "the environment behind this tool is not ready".
+///
+/// Every one of them deserves a visible "install / open settings" affordance,
+/// otherwise the user is stuck reading an English error with no way forward.
+///   * [workspaceEnvironmentErrorCodeShell] — `shell`
+///     (workspace_tools_service.dart:787/795).
+///   * [workspaceEnvironmentErrorCodeDocumentMissing] — `document_render` on a
+///     platform without the runtime (:1573).
+///   * [workspaceEnvironmentErrorCodeUnavailable] — `document_render` could not
+///     install the runtime, e.g. no space (:1647).
+///   * [workspaceEnvironmentErrorCodeRuntimeBroken] — `document_render` whose
+///     runtime broke mid-run; the render outcome code is written verbatim
+///     (`RenderErrorCode.environmentBroken.name`, workspace_tools_service.dart:1684).
+const String workspaceEnvironmentErrorCodeShell = 'environment_not_ready';
+const String workspaceEnvironmentErrorCodeDocumentMissing =
+    'document_environment_missing';
+const String workspaceEnvironmentErrorCodeUnavailable =
+    'environment_unavailable';
+const String workspaceEnvironmentErrorCodeRuntimeBroken = 'environmentBroken';
+
+/// Shared by the timeline row-height estimate and the tool card body gate
+/// (`workspace_tool_ui.dart`). Keep both in sync through this set.
+const Set<String> workspaceEnvironmentErrorCodes = {
+  workspaceEnvironmentErrorCodeShell,
+  workspaceEnvironmentErrorCodeDocumentMissing,
+  workspaceEnvironmentErrorCodeUnavailable,
+  workspaceEnvironmentErrorCodeRuntimeBroken,
+};
+
 bool _workspaceEstimateEnvNotReady(Map<String, dynamic>? metadata) {
   if (metadata == null) return false;
   final nested = metadata['workspace'];
   final map = nested is Map ? nested : metadata;
-  return map['status'] == 'error' && map['code'] == 'environment_not_ready';
+  return map['status'] == 'error' &&
+      workspaceEnvironmentErrorCodes.contains(map['code']);
 }
 
 const double _estimateTtsReplayRowHeight = 36;

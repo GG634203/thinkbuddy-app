@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../icons/lucide_adapter.dart' as lucide;
 import '../../l10n/app_localizations.dart';
+import '../../core/branding/app_brand.dart';
 import '../../core/models/avatar_config.dart';
 import '../../core/providers/settings_provider.dart';
 import '../../core/services/search/search_service.dart';
@@ -178,7 +179,9 @@ class _DesktopSearchServicesPaneState extends State<DesktopSearchServicesPane> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                   child: Text(
-                    l10n.searchServicesPageWebFetchFooter,
+                    l10n.searchServicesPageWebFetchFooter(
+                      AppBrand.builtinFetchMcpName,
+                    ),
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.4,

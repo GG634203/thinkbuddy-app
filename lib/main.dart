@@ -145,11 +145,39 @@ bool _didCheckUpdates = false; // one-time update check flag
 bool _didEnsureAssistants = false; // ensure defaults after l10n ready
 bool _didWireWorkspace = false;
 
+/// Workspace name used only when the localized one is unavailable.
+const String _defaultWorkspaceName = 'Documents';
+
+/// Creates the Android starter workspace once, without blocking startup.
+///
+/// `document_render` needs a workspace to write into, and a fresh install has
+/// none, so the tool would never be advertised. Android is the only platform
+/// where this runs: elsewhere workspace binding stays an explicit user action.
+Future<void> _ensureAndroidDefaultWorkspace(
+  WorkspaceProvider workspaces,
+  String name,
+) async {
+  try {
+    await workspaces.ensureDefault(name: name);
+  } catch (e) {
+    debugPrint('Default workspace unavailable: $e');
+  }
+}
+
 void _wireWorkspaceServices(BuildContext ctx) {
   try {
     final chat = ctx.read<ChatService>();
     final workspaces = ctx.read<WorkspaceProvider>();
     final assistants = ctx.read<AssistantProvider>();
+    if (Platform.isAndroid) {
+      // Kick this off before the closures below are installed. They are
+      // synchronous and read `mostRecentlyUsed` at call time, so the default
+      // workspace only has to be in flight here, not awaited.
+      final name =
+          AppLocalizations.of(ctx)?.workspaceDefaultName ??
+          _defaultWorkspaceName;
+      unawaited(_ensureAndroidDefaultWorkspace(workspaces, name));
+    }
     Future<Directory>? storageSkills;
     BrowserWorkspaceResources.instance.bindingForSession = (sessionId) {
       final conversation = chat.getConversation(sessionId);
@@ -212,7 +240,26 @@ void _wireWorkspaceServices(BuildContext ctx) {
           if (chat.getConversation(sessionId) == null) return null;
           return AppDirectories.sessionDir(sessionId);
         };
+    // Android only: the starter workspace exists there so document rendering
+    // works out of the box. On desktop/iOS a fallback would turn workspace
+    // prompts and tool advertising on for every new conversation, which is a
+    // product change nobody asked for.
+    final bool defaultWorkspaceFallbackEnabled = Platform.isAndroid;
     chat.newConversationExtras = (assistantId) {
+      if (assistantId == null) {
+        return const <String, dynamic>{};
+      }
+      return workspaceExtrasForNewConversation(
+        assistant: assistants.getById(assistantId),
+        workspaceById: workspaces.byId,
+        fallback: defaultWorkspaceFallbackEnabled
+            ? workspaces.mostRecentlyUsed
+            : null,
+      );
+    };
+    // Scheduled tasks create conversations with no user present, so they get
+    // the assistant's own default workspace but never the fallback.
+    chat.automationConversationExtras = (assistantId) {
       if (assistantId == null) {
         return const <String, dynamic>{};
       }

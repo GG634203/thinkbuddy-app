@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/branding/app_brand.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/search/search_service.dart';
 import '../../../core/services/search/web_fetch_service.dart';
@@ -201,7 +202,9 @@ class _SearchServicesPageState extends State<SearchServicesPage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Text(
-              l10n.searchServicesPageWebFetchFooter,
+              l10n.searchServicesPageWebFetchFooter(
+                AppBrand.builtinFetchMcpName,
+              ),
               style: TextStyle(
                 fontSize: 12,
                 height: 1.4,

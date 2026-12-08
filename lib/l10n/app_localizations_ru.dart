@@ -5106,8 +5106,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Только поиск, без чтения страниц';
 
   @override
-  String get searchServicesPageWebFetchFooter =>
-      'При включённом веб-поиске модель также может читать страницы целиком. Если поисковый сервис не умеет читать страницы, используется локальное чтение, которое не справляется со страницами, требующими JavaScript, или блокирующими ботов.\n\nЕсли вы используете настроенное здесь чтение страниц, отключите встроенный @kelivo/fetch в разделе «Настройки → MCP», чтобы инструменты не дублировались. Настроенное здесь чтение страниц продолжит работать.';
+  String searchServicesPageWebFetchFooter(String server) {
+    return 'При включённом веб-поиске модель также может читать страницы целиком. Если поисковый сервис не умеет читать страницы, используется локальное чтение, которое не справляется со страницами, требующими JavaScript, или блокирующими ботов.\n\nЕсли вы используете настроенное здесь чтение страниц, отключите встроенный $server в разделе «Настройки → MCP», чтобы инструменты не дублировались. Настроенное здесь чтение страниц продолжит работать.';
+  }
 
   @override
   String get searchServicesPageWebFetchSupported => 'Умеет читать веб-страницы';
@@ -10948,6 +10949,19 @@ class AppLocalizationsRu extends AppLocalizations {
   ) {
     return '$downloaded / $total МБ ($percent%)';
   }
+
+  @override
+  String get docgenWarmupPreparing =>
+      'Подготовка среды документов (около 1 минуты)';
+
+  @override
+  String docgenWarmupPreparingPercent(int percent) {
+    return 'Подготовка среды документов (около 1 минуты) · $percent %';
+  }
+
+  @override
+  String get docgenWarmupFailed =>
+      'Не удалось подготовить среду документов. Нажмите, чтобы открыть настройки среды.';
 
   @override
   String get workspaceEnvMirrorsFailed => 'Не удалось обнаружить зеркала';
@@ -20213,4 +20227,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountBalanceUnavailable => 'Unavailable';
+
+  @override
+  String get workspaceDefaultName => 'Документы';
 }

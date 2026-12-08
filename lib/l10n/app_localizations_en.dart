@@ -5038,8 +5038,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Search only, without reading pages';
 
   @override
-  String get searchServicesPageWebFetchFooter =>
-      'With web search on, the model can also read full pages. When the search service can\'t read pages, local reading is used, which can\'t handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in @kelivo/fetch in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.';
+  String searchServicesPageWebFetchFooter(String server) {
+    return 'With web search on, the model can also read full pages. When the search service can\'t read pages, local reading is used, which can\'t handle pages that need JavaScript or block bots.\n\nIf you use the page reader configured here, disable the built-in $server in Settings → MCP to avoid overlapping tools. The page reader configured here will still work.';
+  }
 
   @override
   String get searchServicesPageWebFetchSupported => 'Can read web pages';
@@ -10780,6 +10781,19 @@ class AppLocalizationsEn extends AppLocalizations {
   ) {
     return '$downloaded / $total MB ($percent%)';
   }
+
+  @override
+  String get docgenWarmupPreparing =>
+      'Preparing the document engine (about 1 minute)';
+
+  @override
+  String docgenWarmupPreparingPercent(int percent) {
+    return 'Preparing the document engine (about 1 minute) · $percent%';
+  }
+
+  @override
+  String get docgenWarmupFailed =>
+      'The document engine could not be prepared. Tap to open environment settings.';
 
   @override
   String get workspaceEnvMirrorsFailed => 'Could not detect mirrors';
@@ -19859,4 +19873,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountBalanceUnavailable => 'Unavailable';
+
+  @override
+  String get workspaceDefaultName => 'Documents';
 }
