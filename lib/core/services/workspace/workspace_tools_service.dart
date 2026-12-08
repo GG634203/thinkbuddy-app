@@ -1571,7 +1571,10 @@ class WorkspaceToolsService {
     }
     // 也见过直接给数组的（省掉外层键）。单一格式时按格式补上，多格式不猜。
     if (spec is List && formats.length == 1) {
-      spec = {formats.first == 'pptx' ? 'slides' : 'blocks': spec};
+      // key 先算出来：`{a ? 'x' : 'y': spec}` 在 Dart 里会被当成
+      // Iterable 与 Map 的歧义字面量，编译期直接报错（analyze 反而可能放过）。
+      final key = formats.first == 'pptx' ? 'slides' : 'blocks';
+      spec = <String, Object?>{key: spec};
     }
     if (spec is! Map) {
       return _errorResult(
