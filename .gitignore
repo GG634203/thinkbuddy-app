@@ -48,12 +48,17 @@ app.*.map.json
 # Termux PRoot / talloc / shmem ELFs fetched by tool/fetch_proot.sh
 android/app/src/main/jniLibs/**/*.so
 
-# 内置文档镜像（48MB 二进制）。由 CI 构建、经 docgen-ci/apply-image.sh 落到这里，
-# 不进版本库：谁 clone 都要自己跑一次那个脚本，否则仓库每个 clone 多背 48MB、
-# 而且每次换镜像都是一次 48MB 的不可回退提交。
+# 内置文档镜像（62MB 二进制）。由 CI 构建、经 docgen-ci/apply-image.sh 落到这里，
+# 不进版本库：谁 clone 都要自己跑一次那个脚本，否则仓库每个 clone 多背 62MB、
+# 而且每次换镜像都是一次 62MB 的不可回退提交。
+/android/app/src/main/assets/rootfs/*.rtar
 /android/app/src/main/assets/rootfs/*.tar.gz
 /android/app/src/main/assets/rootfs/*.tar.xz
 /android/app/src/main/assets/rootfs/*.sha256
+# 裸 tar 也拦掉。注意：assets 下的 docgen-arm64.tar **是 aapt 自己造出来的**
+# （它会把 *.gz 改名并解压，见 build.gradle.kts 的 noCompress 注释），
+# 不是人手放进去的 —— 但万一有人真把 raw tar 放进来，那 227MB 会被焊进 APK。
+/android/app/src/main/assets/rootfs/*.tar
 
 # 签名材料：android/.gitignore 已覆盖 android/ 内的，这里兜住根目录和其他位置。
 # （CI 会把 SIGN_KEYSTORE_BASE64 解到 android/app/key.jks，那条路径也命中这里）

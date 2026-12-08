@@ -9,8 +9,8 @@
 #   2. Actions → 左侧 build-docgen-image → Run workflow → 选分支、填 ver → Run
 #   3. 跑完在 run 页面底部 Artifacts 下载 docgen-arm64-v<ver>
 #
-# 产物：docgen-arm64.tar.gz + docgen-arm64.tar.gz.sha256，
-#       解出来放到 android/app/src/main/assets/rootfs/ 下再用。
+# 产物：docgen-arm64.rtar + docgen-arm64.rtar.sha256（gzip 压缩的 tar，只是名字不带 .gz），
+#       用 docgen-ci/apply-image.sh 落地到 assets/rootfs/。不要手动解压后拷进去。
 
 name: build-docgen-image
 
@@ -49,7 +49,7 @@ jobs:
         with:
           name: docgen-arm64-v${{ inputs.ver }}
           path: |
-            android/app/src/main/assets/rootfs/docgen-arm64.tar.gz
-            android/app/src/main/assets/rootfs/docgen-arm64.tar.gz.sha256
+            android/app/src/main/assets/rootfs/docgen-arm64.rtar
+            android/app/src/main/assets/rootfs/docgen-arm64.rtar.sha256
           if-no-files-found: error
           retention-days: 30

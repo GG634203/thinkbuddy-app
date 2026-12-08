@@ -25,7 +25,13 @@ class BundledRootfs {
   BundledRootfs._();
 
   /// APK 内路径。放在 android/app/src/main/assets/ 下，不进 flutter_assets。
-  static const String assetPath = 'rootfs/docgen-arm64.tar.gz';
+  ///
+  /// 名字是 `.rtar` 而不是 `.tar.gz`，不是笔误：aapt/AGP 对 assets 下的 `*.gz` 有特殊
+  /// 处理，会把 `docgen-arm64.tar.gz` 改名成 `docgen-arm64.tar` 并把 gzip 解开
+  /// （mergeReleaseAssets 的 merger.xml 里记着这条改名）。那样 APK 里只剩一个 227MB
+  /// 裸 tar、62MB 压缩包不存在，这里的路径就永远打不开。内容仍然是 gzip tar，
+  /// 解压格式见下面的 [format]。
+  static const String assetPath = 'rootfs/docgen-arm64.rtar';
 
   /// 压缩格式，RootfsSource.archiveFormat 认这个后缀。
   static const String format = 'tar.gz';
@@ -35,10 +41,10 @@ class BundledRootfs {
   /// 字面量，把哨兵一起改掉会让下面的"是否已设置"判断恒真/恒假。
   /// 这是"镜像没被截断/没被替换"的唯一保险，不能省。
   static const String _expectedSha256 =
-      '0000000000000000000000000000000000000000000000000000000000000000';
+      '66c6554875b76874058b2fcde19c2e25b6a1cd6cf7dfcefb114af9159fc5fe2a';
   static const String _checksumUnset =
       '0000000000000000000000000000000000000000000000000000000000000000';
-  static const int _expectedBytes = 0;
+  static const int _expectedBytes = 65403079;
 
   /// 解压后体积的经验倍数（gz → 解压文件系统）。
   /// 实测 48.3MB gz → 207.4MB 解压 = 4.3 倍（见 docgen-ci/MEASUREMENTS.md），取 5 留余量。

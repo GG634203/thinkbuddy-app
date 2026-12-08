@@ -27,7 +27,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT="$ROOT/../android/app/src/main/assets/rootfs"
 PKG="$ROOT/../assets/skills/documents"
 IMG="kelivo-docgen:${ARCH}-v${VER}"
-TAR="docgen-${ARCH}.tar.gz"
+# 落地名不是 .tar.gz：aapt 会把 assets 下的 *.gz 改名并解压，具体原因见 apply-image.sh
+# 的 TAR_NAME 注释。这里到 OUT 就是最终资产，所以直接用 .rtar。
+TAR="docgen-${ARCH}.rtar"
 
 case "$ARCH" in
   arm64) PLATFORM="linux/arm64" ;;

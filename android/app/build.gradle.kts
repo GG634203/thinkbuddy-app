@@ -11,12 +11,18 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "28.2.13676358"
 
-    // 内置文档镜像（assets/rootfs/docgen-arm64.tar.gz）已经是 gzip -9 的产物。
+    // 内置文档镜像（assets/rootfs/docgen-arm64.rtar）已经是 gzip -9 的产物。
     // 不关压缩的话 aapt 会再压一遍：构建多花几分钟、产物一个字节不省，
     // 而且压缩存储后 BundledRootfs.copy 的 openFd() 零拷贝路径会失效（只能走慢速流）。
     // 用 androidResources 而不是已废弃的 aaptOptions（AGP 9 里后者已移除）。
+    //
+    // 为什么资产叫 .rtar 而不是 .tar.gz：aapt/AGP 对 assets 下的 *.gz 有特殊处理，
+    // 会把 docgen-arm64.tar.gz 改名成 docgen-arm64.tar 并**把 gzip 解开**
+    // （mergeReleaseAssets 的 merger.xml 里明确记着 name="rootfs/docgen-arm64.tar"
+    //  path="...docgen-arm64.tar.gz"）。后果是 APK 里躺一个 227MB 裸 tar、62MB 的压缩包
+    // 反而不存在，BundledRootfs.assetPath 直接找不到文件。换个不带 .gz 的名字即可绕过。
     androidResources {
-        noCompress += listOf("gz", "tar", "xz")
+        noCompress += listOf("gz", "tar", "xz", "rtar")
     }
 
     compileOptions {

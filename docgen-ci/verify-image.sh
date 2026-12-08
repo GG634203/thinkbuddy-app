@@ -3,7 +3,7 @@
 # 这一步不依赖 docker，只验证 tar 本身——因为用户设备上做的就是这件事。
 set -euo pipefail
 
-TAR="${1:?usage: verify-image.sh <path/to/docgen-arm64.tar.gz>}"
+TAR="${1:?usage: verify-image.sh <path/to/docgen-arm64.rtar>}"
 [ -f "$TAR" ] || { echo "missing $TAR" >&2; exit 2; }
 
 TMPD="$(mktemp -d)"

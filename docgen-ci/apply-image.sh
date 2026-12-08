@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# 把 CI（GitHub Actions artifact）下载回来的 docgen-arm64.tar.gz 装进 APK 资源目录，
-# 并把 sha256 / 字节数回写进 Dart 常量。**只手动跑**：不参与 CI、不联网、不需要 docker、不动 git。
+# 把 CI（GitHub Actions artifact）下载回来的镜像（docgen-arm64.rtar，早期版本叫 .tar.gz）
+# 装进 APK 资源目录，并把 sha256 / 字节数回写进 Dart 常量。
+# **只手动跑**：不参与 CI、不联网、不需要 docker、不动 git。
 #
-#   ./docgen-ci/apply-image.sh <path/to/docgen-arm64.tar.gz>
+#   ./docgen-ci/apply-image.sh <path/to/docgen-arm64.rtar>      # 或旧的 .tar.gz，都认
 #
 # 为什么需要：镜像由 CI 构建、tar 是下载回来的，三份数据必须一致 ——
-# ① assets/rootfs/docgen-arm64.tar.gz ② 同目录 .sha256 ③ bundled_rootfs.dart 的
+# ① assets/rootfs/docgen-arm64.rtar ② 同目录 .sha256 ③ bundled_rootfs.dart 的
 # _expectedSha256 / _expectedBytes。①③ 不一致时 BundledRootfs 会把好镜像判成
 # checksum mismatch，或（常量还是占位值时）让完整性校验整段失效。手工算 sha 必错。
 # 退出码: 0 成功 / 1 校验或回写失败 / 2 用法错误
 set -euo pipefail
-TAR_NAME='docgen-arm64.tar.gz'
+# 落地后的资产名**故意不叫 .tar.gz**：aapt/AGP 对 assets 下 `*.gz` 有特殊处理，
+# 会把 docgen-arm64.tar.gz 改名成 docgen-arm64.tar 并把 gzip 解开（实测 mergeReleaseAssets
+# 的 merger.xml 里就记着 `name="rootfs/docgen-arm64.tar" path="...docgen-arm64.tar.gz"`）。
+# 结果是 APK 里躺一个 227MB 裸 tar、62MB 的压缩包反而不存在，BundledRootfs.assetPath 找不到。
+# 换成 .rtar（内容是 gzip tar，名字不带 .gz）即可绕过，体积和 openFd 零拷贝都保住。
+TAR_NAME='docgen-arm64.rtar'
 ABS_MIN=$((1048576)); ABS_MAX=$((1048576 * 200))       # 硬拒：明显不是镜像（防 .sha256 / 半截下载）
 SOFT_MIN=$((1048576 * 30)); SOFT_MAX=$((1048576 * 90)) # 只警告（实测基线 48.3MB）
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,8 +26,9 @@ die() { local c="$1"; shift; printf '✗ %s\n' "$*" >&2; exit "$c"; }
 mb() { awk -v b="$1" 'BEGIN{printf "%.1f", b/1048576}'; }
 usage() {
   cat <<'EOF'
-把 CI 下载的 docgen-arm64.tar.gz 装进 android/app/src/main/assets/rootfs/，
+把 CI 下载的 docgen-arm64.tar.gz 装进 android/app/src/main/assets/rootfs/docgen-arm64.rtar，
 并回写 lib/core/services/sandbox/bundled_rootfs.dart 的 _expectedSha256 / _expectedBytes。
+（源文件叫 .tar.gz，落地改叫 .rtar：aapt 会把 assets 下的 .gz 改名并解压，见脚本内注释）
 用法:   ./docgen-ci/apply-image.sh <path/to/docgen-arm64.tar.gz>
 示例:   ./docgen-ci/apply-image.sh ~/Downloads/docgen-arm64-v3/docgen-arm64.tar.gz
 步骤:   ① 检查源文件（存在/非空/体积合理/gzip 魔数 1f 8b）② 有兄弟 .sha256 就比对下载完整性
@@ -123,7 +130,10 @@ cat <<EOF
   sha256: $SHA
 
 下一步：
-  flutter build apk --release --target-platform android-arm64
+  flutter build apk --release --split-per-abi --target-platform android-arm64
+
+（--split-per-abi 不能省：build.gradle.kts 的 abiFilters 列了三个 ABI，
+只写 --target-platform 会被它覆盖成 fat APK；两个一起用才只出 arm64-v8a 一个包。）
 
 打包后确认 APK 里含 assets/rootfs/$TAR_NAME（unzip -l xxx.apk | grep rootfs）。
 提醒：镜像升级要把镜像版本号 +1，checkForUpdate() 靠它判断要不要更新。
