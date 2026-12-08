@@ -37,31 +37,36 @@ object BundledRootfs {
         val tmp = File(destFile.path + TMP_SUFFIX)
         if (tmp.exists()) tmp.delete()
 
-        val digest = MessageDigest.getInstance("SHA-256")
-
         // 优先走 openFd：asset 未压缩时是 APK 内的一段连续数据，可以零拷贝直读。
-        // 压缩存储时 openFd 会抛异常，回落到普通流（gradle 里已按 gz 设置 noCompress）。
-        val raw = runCatching {
+        // 压缩存储时 openFd 会抛异常，回落到普通流（gradle 里已按 rtar 设置 noCompress）。
+        //
+        // 两条路必须各自持有独立的 MessageDigest：openFd 路径可能已经喂了一部分
+        // 字节才失败，若复用同一个实例再走普通流，摘要里会掺入一次半截数据，
+        // 结果必然与期望值不符——表现为"镜像明明完好却报校验失败"。
+        val digest = runCatching {
+            val fdDigest = MessageDigest.getInstance("SHA-256")
             context.assets.openFd(assetPath).use { fd ->
                 FileInputStream(fd.fileDescriptor).use { input ->
                     input.channel.position(fd.startOffset)
-                    val out = tmp.outputStream()
-                    DigestInputStream(input, digest).use { din ->
-                        out.use { o -> pump(din, o, fd.declaredLength) }
+                    tmp.outputStream().use { out ->
+                        DigestInputStream(input, fdDigest).use { din ->
+                            pump(din, out, fd.declaredLength)
+                        }
                     }
                 }
             }
-            true
-        }.getOrElse { false }
-
-        if (!raw) {
-            // 普通流：Doubly-wrapped 也没关系，gz 本身就不可压缩
+            fdDigest
+        }.getOrElse {
+            // 普通流：Doubly-wrapped 也没关系，gz 本身就不可压缩。
+            // outputStream() 默认截断，会把上面写了一半的 .part 盖掉。
+            val streamDigest = MessageDigest.getInstance("SHA-256")
             context.assets.open(assetPath, android.content.res.AssetManager.ACCESS_STREAMING)
                 .use { input ->
-                    DigestInputStream(input, digest).use { din ->
+                    DigestInputStream(input, streamDigest).use { din ->
                         tmp.outputStream().use { o -> pump(din, o, -1) }
                     }
                 }
+            streamDigest
         }
 
         // 原子替换：先写 .part，校验通过后 rename。

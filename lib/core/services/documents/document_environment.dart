@@ -80,6 +80,7 @@ class DocumentEnvironment {
     required this.runtime,
     required this.environmentDir,
     required this.skillsGuestDir,
+    required this.skillsHostDir,
   });
 
   final WorkspaceChannel channel;
@@ -90,6 +91,14 @@ class DocumentEnvironment {
 
   /// guest 内 skill 的落地目录，默认 `/skills/documents`（workspace_paths.dart:79）。
   final String skillsGuestDir;
+
+  /// [skillsGuestDir] 在宿主侧对应的目录（`<appData>/skills/documents`）。
+  ///
+  /// render 前会按 [kDocumentSkillFiles] 检查它，缺文件就从 asset 补一份。
+  /// 这一步不能省：`SkillsService` 的 seed 有自己的 receipt 机制和失败路径，
+  /// 一旦它没跑成（升级、目录被清、recover 中断），proot 里就只剩一句
+  /// `can't open file '/skills/documents/render.py'`，对用户完全不可解释。
+  final String skillsHostDir;
 
   /// 同一时刻只允许一次安装，避免用户连点两次触发两次解压。
   Future<bool>? _installing;
@@ -244,6 +253,13 @@ class DocumentEnvironment {
     } catch (_) {
       // 探测失败不影响主流程，落到下面的通用文案
     }
+    // 兜底文案本身不携带信息（它把"校验不符"和"拷贝失败"混在一起），
+    // 所以优先把 BundledRootfs 记下的真实原因贴出来，现场才好判断是路径、权限
+    // 还是镜像本身的问题。
+    final detail = BundledRootfs.lastError;
+    if (detail != null && detail.isNotEmpty) {
+      return '内置文档镜像不可用：$detail';
+    }
     return '内置文档镜像不可用（校验不符或拷贝失败），请重装应用后重试';
   }
 
@@ -257,12 +273,21 @@ class DocumentEnvironment {
     required String specPath,
     required String outBase,
     required List<String> formats,
+    required List<Mount> mounts,
     Duration timeout = const Duration(seconds: 180),
     void Function(int pct, String msg)? onProgress,
     bool Function()? isCancelled,
   }) async {
     final watch = Stopwatch()..start();
     final runId = 'docgen-${const Uuid().v4()}';
+
+    // proot 里 `/skills`、`/chat`、`/workspace`、`/tmp` 全是 bind 出来的，
+    // rootfs 本身没有这些目录。CommandRequest.mounts 默认是空列表
+    // （workspace_runtime.dart:50），不显式传就是零 bind —— 表现正好是
+    // "python3: can't open file '/skills/documents/render.py': No such file"。
+    // 所以 mounts 是必需参数，由调用方从 WorkspacePaths.mounts 传进来。
+    await _ensureSkillFiles();
+
     final cmd =
         'python3 $skillsGuestDir/render.py '
         '--spec ${_q(specPath)} '
@@ -283,6 +308,7 @@ class DocumentEnvironment {
         cwd: '/',
         timeout: timeout,
         isCancelled: isCancelled,
+        mounts: mounts,
         env: const {'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'},
       ),
     )) {

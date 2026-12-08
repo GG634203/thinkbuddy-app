@@ -291,10 +291,20 @@ class WorkspacePlugin(private val context: Context) {
         val assetPath = requiredString(args, "assetPath")
         val destPath = requiredString(args, "destPath")
         // 只允许写到应用私有目录：否则这个方法等于一个任意文件写入入口。
-        val filesDir = context.filesDir.canonicalPath
+        //
+        // 基准必须是 dataDir，不能是 filesDir。Dart 侧的 environmentDir 来自
+        // path_provider 的 getApplicationDocumentsDirectory()，在 Android 上实现为
+        // `Context.getDir("flutter", MODE_PRIVATE)` = <dataDir>/app_flutter
+        // （见 path_provider_android/lib/src/path_provider_android_real.dart），
+        // 它**不在** filesDir（<dataDir>/files）之下。
+        // 用 filesDir 做前缀校验会让内置镜像的拷贝必然抛
+        // "destination outside app storage"，而异常经 runAsync 变成
+        // bundled_asset_failed，Dart 侧 catch 后 errorMessage 为空，UI 上只剩一句
+        // "内置文档镜像不可用（校验不符或拷贝失败）"——根因完全被掩盖。
+        val allowedRoot = File(context.applicationInfo.dataDir).canonicalPath
         val dest = File(destPath).canonicalFile
-        require(dest.path.startsWith(filesDir + File.separator)) {
-            "destination outside app storage: $destPath"
+        require(dest.path.startsWith(allowedRoot + File.separator)) {
+            "destination outside app storage: $destPath (allowed under $allowedRoot)"
         }
         val digest = BundledRootfs.copy(context, assetPath, dest)
         return mapOf(

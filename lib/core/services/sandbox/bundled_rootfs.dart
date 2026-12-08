@@ -79,6 +79,15 @@ class BundledRootfs {
 
   static int get expectedBytes => _expectedBytes;
 
+  /// 最近一次安装失败的真实原因（给 UI 用）。
+  ///
+  /// 存在的理由：`install()` 返回 bool，而 `env.state.errorMessage` 只承载安装器
+  /// 自己的机器码；失败发生在"拷贝 asset / sha 校验 / 空间预检"这三段时它永远是
+  /// 空的，UI 只能显示"校验不符或拷贝失败"这种把三种原因混在一起的兜底文案，
+  /// 现场无从判断。这里把 PlatformException 的 message（例如
+  /// "destination outside app storage"）原样留下，让报错卡片能说人话。
+  static String? lastError;
+
   /// 安装所需空间（压缩 + 解压 + 余量）。
   static int requiredBytes() {
     // 构建脚本会把真实值回写进 _expectedBytes；没回写时按实测基线 48MB 估。
@@ -105,6 +114,7 @@ class BundledRootfs {
     if (!await tmpDir.exists()) await tmpDir.create(recursive: true);
     final target = File(p.join(tmpDir.path, 'bundled-rootfs.$format'));
     var ok = false;
+    lastError = null;
     try {
       onProgress?.call(0.05);
 
@@ -114,6 +124,7 @@ class BundledRootfs {
       final space = await channel.freeSpace(environmentDir.path);
       final need = requiredBytes();
       if (space.freeBytes < need) {
+        lastError = '存储空间不足（需 ${_mb(need)}MB，剩余 ${_mb(space.freeBytes)}MB）';
         FlutterLogger.log(
           'bundled rootfs: need ${_mb(need)}MB free, have ${_mb(space.freeBytes)}MB',
           tag: 'BundledRootfs',
@@ -132,6 +143,8 @@ class BundledRootfs {
         if (_expectedSha256 != _checksumUnset && got != _expectedSha256) {
           // 截断或替换。删掉，让上层走 L2 重下，不要硬装一个坏镜像。
           await _deleteQuietly(target);
+          final shortSha = got.length > 12 ? got.substring(0, 12) : got;
+          lastError = '镜像校验不符（拷贝 ${r.bytes} 字节，sha256 $shortSha…）';
           FlutterLogger.log(
             'bundled rootfs: checksum mismatch expected=$_expectedSha256 got=$got',
             tag: 'BundledRootfs',
@@ -153,6 +166,9 @@ class BundledRootfs {
 
       ok = env.state.phase == EnvironmentPhase.ready;
     } catch (e, s) {
+      // 这一段最常见的是 PlatformException（Kotlin 侧拒绝写入目标路径 / asset 打不开）
+      // 和解压期的 IOException。把 message 提出来，别让它只躺在日志里。
+      lastError = _describe(e);
       FlutterLogger.log(
         'bundled rootfs install failed: $e\n$s',
         tag: 'BundledRootfs',
@@ -199,4 +215,19 @@ class BundledRootfs {
   }
 
   static String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(0);
+
+  /// 把异常压成一行给用户看的原因，去掉栈和冗长的类型前缀。
+  static String _describe(Object e) {
+    final raw = e.toString();
+    // PlatformException.toString() 形如
+    //   PlatformException(bundled_asset_failed, destination outside ..., null, null)
+    final m = RegExp(r'PlatformException\(([^)]*)\)').firstMatch(raw);
+    final text = m != null ? m.group(1)! : raw;
+    final trimmed = text
+        .split('\n')
+        .first
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return trimmed.length > 160 ? '${trimmed.substring(0, 160)}…' : trimmed;
+  }
 }
