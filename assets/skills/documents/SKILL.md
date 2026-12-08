@@ -7,7 +7,16 @@ requires: workspace-write
 # 文档生成
 
 你不是在写代码。你在**填一份结构化内容（Document IR）**，渲染器负责排版。
-把 spec 交给 `document_render` 工具，它会返回成品文件路径。
+
+调用 `document_render` 时，把整份 IR **内联**作为 `spec` 参数传进去：
+
+```
+document_render(format="docx", spec={"meta": {...}, "blocks": [...]})
+```
+
+`spec` 必须是 JSON **对象**：不是文件路径，不是 JSON 字符串，也不能省略。
+文档内容全部写在 `spec` 里，不要摊平到顶层参数。
+渲染器返回成品文件路径。
 
 ## 何时用
 

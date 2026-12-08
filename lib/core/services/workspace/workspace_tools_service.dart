@@ -407,6 +407,10 @@ class WorkspaceToolsService {
         'document_render',
         [
           'Render a document to docx / pptx / pdf from a structured JSON spec.',
+          'The `spec` argument is REQUIRED and must be an inline JSON object:',
+          '{meta, blocks:[...]} for docx/pdf, or {meta, slides:[...]} for pptx.',
+          'Never pass a file path or a JSON string as `spec`, and never omit it —',
+          'the document content itself goes inside `spec`, not in other arguments.',
           'Use this instead of writing Office XML by hand. The spec is validated;',
           'invalid input comes back as an error you can fix and retry.',
           'Files are written to the chat outputs directory and returned as links.',
@@ -415,10 +419,43 @@ class WorkspaceToolsService {
         {
           'spec': {
             'type': 'object',
+            // 光写 {'type':'object'} 是不够的：空对象 schema 在不少模型和
+            // OpenAI 兼容层里会被当成"没有字段可填"，模型直接把 spec 省略掉，
+            // 工具侧就只能收到 null（"spec must be an object, got Null"）。
+            // 把 meta / blocks / slides 显式列出来，等于给模型一个可抓的形状；
+            // additionalProperties 保持 true，block 里的各种字段仍然自由。
             'description':
-                'Document IR: {meta, blocks[]} for docx/pdf, {meta, slides[]} '
-                'for pptx. See the documents skill (SKILL.md) for the block '
-                'schema.',
+                'Document IR，**直接内联传 JSON 对象**（不要传文件路径，不要传 '
+                'JSON 字符串，也不要省略）。docx/pdf 用 {meta, blocks[]}；'
+                'pptx 用 {meta, slides[]}。每个 block/slide 的完整字段见 '
+                'documents skill 的 SKILL.md。',
+            'properties': {
+              'meta': {
+                'type': 'object',
+                'description': '文档元信息。',
+                'properties': {
+                  'title': {'type': 'string', 'description': '文档主标题'},
+                  'subtitle': {'type': 'string'},
+                  'author': {'type': 'string'},
+                },
+                'additionalProperties': true,
+              },
+              'blocks': {
+                'type': 'array',
+                'description':
+                    'docx/pdf 的内容块，按顺序渲染。每项至少含 '
+                    '{type: paragraph|heading|bullets|table|kpi|quote|code|image}。',
+                'items': {'type': 'object', 'additionalProperties': true},
+              },
+              'slides': {
+                'type': 'array',
+                'description':
+                    'pptx 的幻灯片。每项至少含 '
+                    '{layout: title|section|bullets|twoCol|imageRight|table|quote|kpi}。',
+                'items': {'type': 'object', 'additionalProperties': true},
+              },
+            },
+            'additionalProperties': true,
           },
           'format': {
             'type': 'string',
@@ -1575,6 +1612,20 @@ class WorkspaceToolsService {
       // Iterable 与 Map 的歧义字面量，编译期直接报错（analyze 反而可能放过）。
       final key = formats.first == 'pptx' ? 'slides' : 'blocks';
       spec = <String, Object?>{key: spec};
+    }
+    // 最隐蔽的一种：模型把 IR 摊平到顶层，meta/blocks/slides 直接当成工具参数，
+    // spec 本身没传（这就是 "got Null" 的典型现场）。接住它，别让模型重试。
+    if (spec == null) {
+      final blocks = args['blocks'];
+      final slides = args['slides'];
+      final meta = args['meta'];
+      if (blocks is List || slides is List) {
+        spec = <String, Object?>{
+          if (meta is Map) 'meta': meta,
+          if (blocks is List) 'blocks': blocks,
+          if (slides is List) 'slides': slides,
+        };
+      }
     }
     if (spec is! Map) {
       return _errorResult(
