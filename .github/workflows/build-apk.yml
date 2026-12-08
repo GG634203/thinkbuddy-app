@@ -1,0 +1,247 @@
+name: build-apk
+
+# 手动触发，只出 arm64-v8a 一个包：
+#   Actions → 左侧 build-apk → Run workflow → 选分支 → Run
+#   跑完在本页底部 Artifacts 下载 Kelivo-APK-arm64-v8a。
+#
+# 为什么默认要去取镜像：内置文档镜像（62MB）不在版本库里（.gitignore 的
+# /android/app/src/main/assets/rootfs/*.rtar），谁 clone 都没有这个文件。
+# 不补上的话 APK 照样能打出来，但 BundledRootfs 找不到资产、只能退回 CDN 下载，
+# "解压即用"就没了。所以默认从 build-docgen-image 最近一次成功的 run 里取 artifact，
+# 用 docgen-ci/apply-image.sh 落地（顺带回写 dart 常量）。
+# 想故意打一个不带镜像的薄包，就把 bundle_image 关掉。
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_image:
+        description: '把内置镜像打进 APK（从最近的 build-docgen-image 产物取）'
+        type: boolean
+        default: true
+      flutter_version:
+        description: 'Flutter 版本（pubspec 只要求 >=3.44.9，但 AGP 钉了 9.1.1）'
+        type: string
+        # 必须 >=3.50.1：android/settings.gradle.kts 把 AGP 钉在 9.1.1，
+        # 注释写明 "Flutter 3.50.1 links against AGP 9 APIs and rejects AGP below 9.1.1"。
+        # 用 3.47.6 这种刚好压在 pubspec.lock 下界上的版本，会在 gradle 配置期就炸。
+        default: '3.50.1'
+
+# 手动跑两次同一个分支没有意义，后一次顶掉前一次。
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read # gh run download 要读别的 workflow 的 artifact
+
+jobs:
+  apk:
+    name: 构建 arm64 APK
+    runs-on: ubuntu-latest
+    # 冷缓存 + 自动装 NDK + 65MB 资产，正常 20~30 分钟。给足余量，别让它在快跑完时被杀。
+    timeout-minutes: 90
+    env:
+      # secrets 不能直接写进 if，先落到 env 再判断（和各 build-stable-*.yml 同一写法）
+      SIGN_KEYSTORE_BASE64: ${{ secrets.SIGN_KEYSTORE_BASE64 }}
+      SILICONFLOW_KEY: ${{ secrets.SILICONFLOW_KEY }}
+
+    steps:
+      - name: 📦 检出代码
+        uses: actions/checkout@v4
+
+      - name: ☕ 配置 Java 环境
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          # AGP 9.1.1 + Gradle 9.3.1；本机是用 Temurin 21 验证的组合。
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: 🐦 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          cache: true
+
+      - name: 🔍 打印工具链版本
+        run: |
+          flutter --version
+          java -version
+          echo "ANDROID_HOME=${ANDROID_HOME:-<unset>}"
+
+      - name: 🛠️ 预装 NDK 与 CMake
+        # build.gradle.kts 钉了 ndkVersion = 28.2.13676358，且 externalNativeBuild 用了 CMake
+        # 但没写版本。AGP 能自动下，但失败时报的是含糊的 "NDK not configured"，
+        # 而且要走公网多等几分钟。这里显式装好，让失败点前移、信息明确。
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(command -v sdkmanager || echo "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "ndk;28.2.13676358" "cmake;3.22.1"
+
+      - name: 🔧 恢复 PRoot 运行时
+        # jniLibs/**/*.so 被 gitignore，必须由这个脚本从 dependencies/termux/proot-*.tar.xz 解出来。
+        # 它本来挂在 gradle 的 preBuild 上，但那个 Exec task 没声明 outputs，
+        # CI 并行构建时可能和打包抢跑。显式先跑一遍：脚本幂等，已是 no-op 时几乎零成本。
+        run: bash tool/fetch_proot.sh
+
+      - name: 📥 解析依赖
+        env:
+          PUB_HOSTED_URL: https://pub.flutter-io.cn # pubspec.lock 里所有 hosted 依赖都指向这个镜像
+        run: flutter pub get --enforce-lockfile
+
+      - name: 📝 注入 fallback key
+        if: ${{ env.SILICONFLOW_KEY != '' }}
+        shell: bash
+        run: |
+          mkdir -p lib/secrets
+          printf "const String siliconflowFallbackKey = '%s';\n" "$SILICONFLOW_KEY" > lib/secrets/fallback.dart
+          echo "✅ lib/secrets/fallback.dart 已用 secret 覆盖"
+
+      - name: 🔑 写入签名密钥
+        if: ${{ env.SIGN_KEYSTORE_BASE64 != '' }}
+        env:
+          # 密码走 env + printf，不要直接插进 echo 的字符串里：secret 是先替换进脚本文本
+          # 再由 bash 解析的，密码里的 $ ` " \ 会被二次展开或截断引号，
+          # 最后表现成 "Keystore was tampered with"，排查成本极高。
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$SIGN_KEYSTORE_BASE64" | base64 --decode > android/app/key.jks
+          test -s android/app/key.jks || { echo "::error::key.jks 解码为空，检查 SIGN_KEYSTORE_BASE64"; exit 1; }
+          {
+            echo "storeFile=key.jks"
+            printf 'storePassword=%s\n' "$KS_PASS"
+            printf 'keyAlias=%s\n' "$KS_ALIAS"
+            printf 'keyPassword=%s\n' "$KEY_PASS"
+          } > android/key.properties
+          echo "✅ 签名配置已写入"
+
+      - name: 🔎 签名状态
+        run: |
+          if [ -f android/key.properties ]; then
+            echo "✅ 使用 release keystore 签名"
+          else
+            echo "::warning::没有签名 secrets，本次退回 debug key —— 装得上，但不要拿去上架"
+          fi
+
+      - name: 🧱 取内置镜像并落地
+        id: image
+        if: ${{ inputs.bundle_image }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # 先按当前分支找，再退化成全仓库最近一次。直接取"最近一次成功"会让 master
+          # 吃到别的特性分支产出的镜像（内容/sha/bytes 都可能不是当前分支期望的），
+          # 而 apply-image.sh 会把那个镜像的 sha 回写进 dart 常量。
+          pick() {
+            gh run list --workflow=build-docgen-image.yml --status=success --limit=1 \
+              --json=databaseId --jq='.[0].databaseId // ""' "$@" 2>/dev/null || true
+          }
+          RUN_ID=$(pick --branch "${{ github.ref_name }}")
+          if [ -z "$RUN_ID" ]; then RUN_ID=$(pick); fi
+          if [ -z "$RUN_ID" ]; then
+            echo "::warning::没找到 build-docgen-image 的成功记录，本次打不出内置镜像，APK 将退回 CDN 下载"
+            echo "bundled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "用 run $RUN_ID 的 artifact"
+          # 取不到就降级，不要让这一步变红：artifact 只有 30 天保留期，过期是常态。
+          if ! gh run download "$RUN_ID" --dir "$RUNNER_TEMP/img"; then
+            echo "::warning::run $RUN_ID 的 artifact 取不下来（多半超过 30 天保留期），本次打不出内置镜像"
+            echo "bundled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # 用 -print -quit 而不是 | head -1：head 提前退出会让 find 收 SIGPIPE，
+          # pipefail 下整条赋值判失败、set -e 直接退出整步。
+          # 两个名字都认：master 上的旧产物叫 .tar.gz，改名后的叫 .rtar。
+          IMG=$(find "$RUNNER_TEMP/img" -type f \
+                  \( -name 'docgen-arm64.rtar' -o -name 'docgen-arm64.tar.gz' \) -print -quit)
+          if [ -z "$IMG" ]; then
+            echo "::warning::run $RUN_ID 里没有 docgen-arm64 镜像文件，本次打不出内置镜像"
+            echo "bundled=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "镜像: $IMG ($(wc -c < "$IMG") bytes)"
+          bash docgen-ci/apply-image.sh "$IMG"
+          echo "bundled=true" >> "$GITHUB_OUTPUT"
+
+      - name: 🏗️ 构建 APK
+        # --split-per-abi 不能省：build.gradle.kts 的 abiFilters 列了三个 ABI，
+        # 只写 --target-platform 会被它覆盖成 280MB 的 fat 包。
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+
+      - name: ✅ 校验 APK
+        # 这是最后一道闸：宁可红在这里，也不要放一个装不起来的包出去。
+        run: |
+          set -euo pipefail
+          APK=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::没有产出 $APK"
+            ls -la build/app/outputs/flutter-apk || true
+            exit 1
+          fi
+          SIZE=$(wc -c < "$APK")
+          echo "APK: $APK ($((SIZE / 1048576))MB)"
+
+          # 清单先落盘再 grep。不要写成 `unzip -l | grep -q`：grep -q 命中即退出，
+          # unzip 收到 SIGPIPE(141)，pipefail 取最右非零码 → 整条管道判失败，
+          # 结果就是"镜像明明在包里也报没有"，而且反向让下面的裸 tar 守卫静默放行。
+          unzip -l "$APK" > "$RUNNER_TEMP/apk-list.txt"
+          echo "--- assets/rootfs/ ---"
+          grep -F 'rootfs/' "$RUNNER_TEMP/apk-list.txt" || echo "(空)"
+
+          # 裸 tar 出现 = aapt 又把 .gz 改名并解压了（见 build.gradle.kts 的注释）。
+          # 62MB 的压缩包这时不在包里，运行期必然找不到，直接判失败。
+          if grep -Eq 'rootfs/docgen-arm64\.tar$' "$RUNNER_TEMP/apk-list.txt"; then
+            echo "::error::APK 里出现裸 rootfs/docgen-arm64.tar —— 资产名又被 aapt 解压了，不要发这个包"
+            exit 1
+          fi
+
+          if [ "${{ steps.image.outputs.bundled }}" = "true" ]; then
+            grep -q -F 'rootfs/docgen-arm64.rtar' "$RUNNER_TEMP/apk-list.txt" \
+              || { echo "::error::要求内置镜像，但 APK 里没有 rootfs/docgen-arm64.rtar"; exit 1; }
+            echo "✅ 内置镜像在包里"
+          else
+            echo "::warning::本次未内置镜像（bundle_image=false 或没取到 artifact）"
+          fi
+
+          # proot 运行时必须在：它靠 fetchProot 在构建期解出来，没进包就等于沙箱起不来。
+          grep -q -F 'lib/arm64-v8a/libproot_exec.so' "$RUNNER_TEMP/apk-list.txt" \
+            || { echo "::error::APK 里缺 proot 运行时（fetchProot 没跑或没被打包）"; exit 1; }
+
+          # 混进别的 ABI = --split-per-abi 没生效，出来的又是 fat 包。
+          if grep -Eq ' lib/(armeabi-v7a|x86_64)/' "$RUNNER_TEMP/apk-list.txt"; then
+            echo "::error::混入了非 arm64 的 native 库 —— --split-per-abi 没生效"
+            grep -E ' lib/(armeabi-v7a|x86_64)/' "$RUNNER_TEMP/apk-list.txt"
+            exit 1
+          fi
+
+          # 单 arm64 包的经验体积上限：内置镜像 62MB + 代码/资源，见 docgen-ci/MEASUREMENTS.md。
+          if [ "$SIZE" -gt $((150 * 1048576)) ]; then
+            echo "::error::APK $((SIZE / 1048576))MB，远超单 arm64 包预期（镜像约 62MB，见上一步根因）"
+            exit 1
+          fi
+
+      - name: 📦 重命名 APK
+        run: |
+          set -euo pipefail
+          VERSION=$(awk '/^version:/{print $2}' pubspec.yaml | tr -d '\r')
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          cd build/app/outputs/flutter-apk
+          test -f app-arm64-v8a-release.apk
+          mv app-arm64-v8a-release.apk "Kelivo_android_${VERSION}_${SHORT_SHA}_arm64-v8a.apk"
+          ls -la
+
+      - name: 📤 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kelivo-APK-arm64-v8a
+          path: build/app/outputs/flutter-apk/Kelivo_android_*_arm64-v8a.apk
+          if-no-files-found: error
+          retention-days: 30
