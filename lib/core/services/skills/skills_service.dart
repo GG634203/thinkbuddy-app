@@ -116,6 +116,23 @@ class SkillsService extends ChangeNotifier {
     await marker.writeAsString('1\n', flush: true);
   }
 
+  /// 文档渲染 skill 的文件清单。
+  ///
+  /// 公开的理由：[DocumentEnvironment.render] 会在起 proot 之前按这份清单做
+  /// 一次幂等补写（skills 目录被清、seed 被中断时，proot 里只会得到
+  /// `can't open file '/skills/documents/render.py'`）。两处必须同一份清单，
+  /// 否则补写永远 "看起来齐全" 而实际缺文件。
+  static const List<String> documentsSkillFiles = [
+    'SKILL.md',
+    'requirements.txt',
+    'ir.py',
+    'render.py',
+    'render_docx.py',
+    'render_pdf.py',
+    'render_pptx.py',
+    'fonts/README.md',
+  ];
+
   static const _bundledSkillFiles = <String, List<String>>{
     'skill-creator': ['SKILL.md'],
     'visualize': [
@@ -129,16 +146,7 @@ class SkillsService extends ChangeNotifier {
       'references/semantics.md',
       'references/web.md',
     ],
-    'documents': [
-      'SKILL.md',
-      'requirements.txt',
-      'ir.py',
-      'render.py',
-      'render_docx.py',
-      'render_pdf.py',
-      'render_pptx.py',
-      'fonts/README.md',
-    ],
+    'documents': documentsSkillFiles,
   };
 
   Future<void> _seedBundledSkill(

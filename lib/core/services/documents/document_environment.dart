@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
@@ -12,6 +13,7 @@ import 'package:Kelivo/core/services/logging/flutter_logger.dart';
 import 'package:Kelivo/core/services/sandbox/bundled_rootfs.dart';
 import 'package:Kelivo/core/services/sandbox/environment_installer.dart';
 import 'package:Kelivo/core/services/sandbox/workspace_channel.dart';
+import 'package:Kelivo/core/services/skills/skills_service.dart';
 import 'package:Kelivo/core/services/workspace/workspace_runtime.dart';
 
 /// 文档环境预热的阶段。
@@ -265,6 +267,44 @@ class DocumentEnvironment {
 
   static String _mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(0);
 
+  /// 渲染前保证 skill 文件真的躺在宿主目录里。
+  ///
+  /// 正常情况下 `SkillsService` 在启动时就把 `assets/skills/documents/*`
+  /// 落盘了（`_bundledSkillFiles` + receipt 机制）。但那条路径有自己的中断恢复
+  /// 和"用户删过就不再装"的语义，任何一环没走完，proot 里拿到的就是
+  /// `python3: can't open file '/skills/documents/render.py'` —— 用户看到的是
+  /// 一个既不像环境问题也不像权限问题的死胡同。
+  ///
+  /// 补写是幂等的：文件齐了就只是几次 `existsSync`；缺了就按清单从 asset 补，
+  /// 已存在的文件一律不覆盖，用户对 SKILL.md 的编辑不会被冲掉。
+  Future<void> _ensureSkillFiles() async {
+    final dir = Directory(p.join(skillsHostDir, 'documents'));
+    var complete = true;
+    for (final rel in SkillsService.documentsSkillFiles) {
+      if (!File(p.join(dir.path, rel)).existsSync()) {
+        complete = false;
+        break;
+      }
+    }
+    if (complete) return;
+    try {
+      for (final rel in SkillsService.documentsSkillFiles) {
+        final out = File(p.join(dir.path, rel));
+        if (out.existsSync()) continue;
+        final data = await rootBundle.load('assets/skills/documents/$rel');
+        await out.parent.create(recursive: true);
+        await out.writeAsBytes(data.buffer.asUint8List(), flush: true);
+      }
+      FlutterLogger.log(
+        'docgen: skill files repaired under ${dir.path}',
+        tag: 'DocumentEnv',
+      );
+    } catch (e) {
+      // 补不上就继续往下跑：render.py 会以更具体的方式失败
+      FlutterLogger.log('docgen: skill repair failed: $e', tag: 'DocumentEnv');
+    }
+  }
+
   /// 跑一次渲染。
   ///
   /// [specPath] / [outBase] / 图片路径都必须是 **guest 路径**
@@ -286,6 +326,12 @@ class DocumentEnvironment {
     // （workspace_runtime.dart:50），不显式传就是零 bind —— 表现正好是
     // "python3: can't open file '/skills/documents/render.py': No such file"。
     // 所以 mounts 是必需参数，由调用方从 WorkspacePaths.mounts 传进来。
+    if (mounts.isEmpty) {
+      FlutterLogger.log(
+        'docgen: render has no mounts; guest will not see $skillsGuestDir',
+        tag: 'DocumentEnv',
+      );
+    }
     await _ensureSkillFiles();
 
     final cmd =
@@ -393,7 +439,17 @@ class DocumentEnvironment {
     final runtimeMissing =
         exit.exitCode == 127 ||
         RegExp(r'(?:python3?|sh|env):[^\n]*not found').hasMatch(stderrText);
-    final code = runtimeMissing
+    // render.py 自己不在 guest 里：`/skills` 没 bind，或者 skill 没落盘。
+    // 这类失败 exitCode 是 2，如果不单独认出来就会落到 crashed，模型收到
+    // "渲染进程异常退出（code=2）"后会认为可以自救 —— 去 shell 里翻目录、
+    // 甚至用 python-docx 手搓一份。既拖住了工具卡片（用户看到的就是
+    // "一直卡在 document_render"），产物排版也和渲染器不一致。
+    // 它的本质是环境问题，必须归到 environmentBroken 并禁止重试。
+    final skillMissing =
+        stderrText.contains('render.py') &&
+        (stderrText.contains('No such file') ||
+            stderrText.contains("can't open file"));
+    final code = (runtimeMissing || skillMissing)
         ? RenderErrorCode.environmentBroken
         : switch (exit.exitCode) {
             3 => RenderErrorCode.environmentBroken,
@@ -511,7 +567,10 @@ class RenderOutcome {
   String get modelFacingError => switch (code) {
     RenderErrorCode.badSpec => 'IR 不合法：$message。请修正后重试，不要换一种格式重试。',
     RenderErrorCode.environmentBroken =>
-      '文档运行环境损坏（依赖缺失）。请提示用户在设置中"修复文档环境"，不要重试本次生成。',
+      '文档运行环境不可用（$message）。请让用户在"设置 → 工作区与环境 → 环境"里重装环境，'
+          '然后重新发起本次生成。'
+          '**不要**在 shell 里自己找脚本，**不要**用 python-docx/python-pptx 手写文件，'
+          '也**不要**重试本工具 —— 这些路都会产出与渲染器不一致的残次品。',
     RenderErrorCode.diskFull => '存储空间不足，请提示用户清理后重试。',
     RenderErrorCode.timeout => '渲染超时：$message',
     RenderErrorCode.cancelled => '用户取消了生成。',

@@ -94,6 +94,9 @@ Future<MobileWorkspaceStack> _android(EnvironmentProvider env) async {
       runtime: runtime,
       environmentDir: environmentDir,
       skillsGuestDir: '${WorkspacePaths.guestSkills}/documents',
+      // 与 workspace_tools_service.dart:164 的 skillsHostDir 必须是同一个目录：
+      // 前者决定 proot 里 /skills 指向哪里，后者决定补写 skill 文件落在哪里。
+      skillsHostDir: (await AppDirectories.getSkillsDirectory()).path,
     ),
   );
 }

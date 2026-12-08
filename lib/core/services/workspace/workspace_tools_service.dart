@@ -1552,15 +1552,35 @@ class WorkspaceToolsService {
       );
     }
 
-    final spec = args['spec'];
+    var spec = args['spec'];
+    // 模型经常把 spec 序列化成 JSON 字符串再塞进来（长内容、或者照着 SKILL.md
+    // 的示例抄的时候尤其容易）。硬拒绝会让它反复重试同一个形状，用户看到的
+    // 就是工具卡片一直挂在 document_render 上。能解析就解析，解析不了才报错。
+    if (spec is String) {
+      final text = spec.trim();
+      final start = text.indexOf('{');
+      final end = text.lastIndexOf('}');
+      if (start >= 0 && end > start) {
+        try {
+          final decoded = jsonDecode(text.substring(start, end + 1));
+          if (decoded is Map) spec = decoded;
+        } on FormatException {
+          // 落到下面的统一报错
+        }
+      }
+    }
+    // 也见过直接给数组的（省掉外层键）。单一格式时按格式补上，多格式不猜。
+    if (spec is List && formats.length == 1) {
+      spec = {formats.first == 'pptx' ? 'slides' : 'blocks': spec};
+    }
     if (spec is! Map) {
       return _errorResult(
         tool: tool,
         error: 'invalid_arguments',
-        message: 'spec must be an object',
+        message: 'spec must be an object, got ${spec.runtimeType}',
         instruction:
-            '把文档内容组织成 {meta, blocks:[...]}（pptx 用 slides:[...]）'
-            '再调用，不要传字符串。',
+            '把文档内容组织成 {meta, blocks:[...]}（pptx 用 {meta, slides:[...]}）'
+            '再调用。spec 必须是 JSON 对象，不要传字符串，也不要只传数组。',
       );
     }
 
@@ -1657,6 +1677,10 @@ class WorkspaceToolsService {
       specPath: specGuestPath,
       outBase: '$guestDir/$baseName',
       formats: formats,
+      // 必须显式传：CommandRequest.mounts 默认是空列表，proot 就不会 bind
+      // /skills、/chat、/workspace、/tmp，render.py 和 spec.json 在 guest 里
+      // 全部 "No such file or directory"（rootfs 本身没有这些目录）。
+      mounts: ctx.paths.mounts,
       onProgress: (pct, message) =>
           FlutterLogger.log('docgen $pct% $message', tag: 'DocumentRender'),
       isCancelled: () {
