@@ -1,3 +1,7 @@
 # Checksum lists are consumed by POSIX shell scripts, which treat the trailing
 # carriage return of a CRLF line as part of the file name.
 tool/proot_checksums.txt text eol=lf
+
+# cargokit runs these through bash on Linux/macOS; a CRLF shebang fails at exec
+# with "bad interpreter" and the task dies before cargo is even invoked.
+dependencies/**/cargokit/*.sh text eol=lf

@@ -219,6 +219,15 @@ dependency_overrides:
   sherpa_onnx_linux: 1.12.20
   sherpa_onnx_macos: 1.12.20
   sherpa_onnx_windows: 1.12.20
+  # 0.9.1 is the newest release, but its vendored cargokit still calls Project.exec(),
+  # which Gradle 9 deleted, and its compileSdk 31 fails AGP 9's AAR metadata check
+  # (androidx.window.extensions.core wants 33+). Both patched in dependencies/: exec()
+  # -> injected ExecOperations, compileSdk -> 36. Re-sync by hand if 0.10 lands.
+  # irondash_engine_context ships its own copy of the same cargokit and needs it too.
+  super_native_extensions:
+    path: dependencies/super_native_extensions
+  irondash_engine_context:
+    path: dependencies/irondash_engine_context
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
