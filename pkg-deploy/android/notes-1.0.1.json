@@ -1,0 +1,22 @@
+{
+  "zh": [
+    {
+      "title": "1.0.1 更新",
+      "items": [
+        "关于页的官网入口改为官方站点，移除了不再使用的第三方社区入口",
+        "开源许可改为在应用内直接查看",
+        "账号名支持更多接口字段，登录后昵称显示更稳定"
+      ]
+    }
+  ],
+  "en": [
+    {
+      "title": "What's new in 1.0.1",
+      "items": [
+        "The About page now links to our own website; unused third-party community entries were removed",
+        "Open-source licenses are shown inside the app",
+        "Account name now reads more field variants, so your nickname appears more reliably after sign-in"
+      ]
+    }
+  ]
+}

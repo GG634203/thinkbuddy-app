@@ -1,0 +1,291 @@
+================================================================================
+ ThinkBuddy Android 发版手册
+================================================================================
+ 适用：从改版本号到用户能收到更新，全过程。
+ 对照脚本：pkg-deploy/android/publish-android.sh（逻辑）/ publish-android.ps1（Win 入口）
+ 详细背景与设计取舍见：pkg-deploy/android/RELEASE-ANDROID.md
+
+ 最后更新：2026-12-15（发 1.0.1+2 时整理）
+
+
+--------------------------------------------------------------------------------
+ 0. 三分钟速查（默认走"CI 构建 + 本地发布"）
+--------------------------------------------------------------------------------
+ 前提：本机有 Git for Windows（bash/ssh/scp/sha256sum）、PowerShell、
+       SSH 密钥 C:\Users\70391\.ssh\thinkbuddy_deploy（已加到 ctl1 的 authorized_keys）
+
+ 第一步  改版本号            pubspec.yaml:19   version: 1.0.1+2   （z.y.x+构建号，只改这一处）
+ 第二步  写更新说明          新建 pkg-deploy/android/notes-<版本>.json
+ 第三步  推代码              git add -A && git commit && git push
+ 第四步  CI 构建             Actions → release-android → Run workflow（publish 不勾）
+ 第五步  下载产物            该 run 底部 Artifacts → android-release
+ 第六步  发布上线            见第 4 节的那条 PowerShell 命令
+ 第七步  验证                见第 5 节（脚本最后自动做，失败会打出具体哪一项）
+
+ 只有脚本报"公网自检未通过"、其他都成功时，不要重传 108MB，跑第 6 节的 --check。
+
+
+--------------------------------------------------------------------------------
+ 1. 版本号：只改 pubspec.yaml 的一行
+--------------------------------------------------------------------------------
+ 位置：pubspec.yaml 第 19 行
+ 格式：version: <主>.<次>.<修>+<构建号>      例：1.0.1+2
+
+   ┌ 主.次.修 ── 用户在「关于页」和更新提示里看到的版本，1.0.0 → 1.0.1 → 1.1.0
+   └ +构建号  ── Android 的 versionCode 来源，纯数字，每次发版必须 +1
+
+ 两个都必须递增，理由不同：
+   * 构建号决定能不能装：Android 只允许用 versionCode 更大的包覆盖安装。
+   * 版本号决定要不要提示：客户端比较顺序是"先比版本号，再比构建号"
+     （lib/core/services/update/update_manifest.dart:150 compareTo）。
+     只升构建号也能提示更新，但归档文件名 ThinkBuddyAndroid-dt<版本>.apk
+     会与上一版同名并被覆盖，历史包就没了，回滚会很麻烦。所以两个都升。
+
+ 重要：Flutter 会把 +N 偏移成 2000+N 作为真正的 versionCode
+   pubspec +1  →  APK versionCode 2001
+   pubspec +2  →  APK versionCode 2002
+ 客户端读到的 buildNumber 就是 2001/2002 这个值，release.json 里的 build
+ 也必须是同一个数——CI 与本脚本都已改成"从 APK 里读"，所以
+ **不要手工传 BUILD**。手填必然对不上，后果是更新提示永远不出现。
+
+ 不要改的地方：android/app/build.gradle.kts、pubspec.lock、release.json。
+ 版本号只有一个源头，就是 pubspec.yaml。
+
+ 顺带：更新说明文件名跟版本号绑定
+   pkg-deploy/android/notes-<主.次.修>.json   例：notes-1.0.1.json
+   结构：{"zh":[{"title":"","items":[""]}],"en":[...]}，zh/en 都必须有 items。
+   没有这个文件时 CI 只会给一句"版本更新与问题修复"，用户看到的就是废话。
+
+
+--------------------------------------------------------------------------------
+ 2. CI 构建：跑哪个
+--------------------------------------------------------------------------------
+ 两个工作流，别混：
+
+ (A) build-apk            只想验"能不能出包 / 签名对不对"
+     Actions → 左侧 build-apk → Run workflow → bundle_image 保持勾选 → Run
+     产物：Artifacts → thinkbuddy-apk（里面是 thinkbuddy.apk）
+     通过标准：日志出现 "✅ 使用 release keystore 签名"，
+               证书指纹以 25:17:B7 开头、6A:21 结尾（SHA-256）。
+     用途：改完代码第一次验证，或怀疑签名配置坏了。
+
+ (B) release-android      正式发版要跑这个
+     Actions → release-android → Run workflow
+       publish       = 不勾（默认 false）
+       bundle_image  = 勾（把内置文档镜像打进包，不勾会退化成从 CDN 下载）
+       其他保持默认（base_url / notes_file 留空，notes 会自动找 notes-<版本>.json）
+     它会先复用 build-apk 构建，再生成 release.json 并做三道校验：
+       1) 版本号格式、构建号格式
+       2) APK 真实 versionCode 必须等于 2000+构建号（Flutter 偏移规则一变就红）
+       3) 新版本必须大于线上 release.json（防手滑发旧包）
+     产物：Artifacts → android-release，四个文件
+       thinkbuddy.apk      签名后的包（发布时改成带版本号的名字）
+       release.json        客户端唯一认的清单
+       notes.json          更新说明
+       certs.txt           证书指纹
+
+     run 摘要里会直接给出发布页要用的：版本、大小、SHA-256。
+     构建时间：约 25-35 分钟（首次要下 Rust 工具链会更久）。
+
+ (C) publish = true 是全自动发布
+     需要一台能访问内网 10.8.65.1 的自托管 runner + 8 个部署 secrets，
+     目前没配，所以保持不勾，走第 4 节的本地脚本。别在这上面浪费时间。
+
+ 三个坑：
+   * 不要两个 run 并发发版（release-android 已用 concurrency 互斥）。
+   * 两次构建的 sha256 不同是正常的（构建非确定性），发布时必须整套使用
+     **同一个 run** 里的 apk + release.json，不能拿上次的 json 配这次的 apk。
+   * 不用给自己加 SILICONFLOW_KEY 之类的 secret，当前代码没引用。
+
+
+--------------------------------------------------------------------------------
+ 3. 下载产物
+--------------------------------------------------------------------------------
+ 构建成功后，在该 run 页面最下方 Artifacts 区域下载 android-release。
+ 解压后的目录建议固定放在：C:\Users\70391\Desktop\apk\android-release
+   thinkbuddy.apk        112MB 左右（含内置镜像）
+   release.json
+   notes.json
+   certs.txt
+
+ 注意：浏览器下载的 zip 可能被重命名成 thinkbuddy-apk.zip / android-release.zip，
+ 解压后文件名必须仍是 thinkbuddy.apk，脚本靠这个后缀识别。
+
+
+--------------------------------------------------------------------------------
+ 4. 发布上线：跑哪条命令
+--------------------------------------------------------------------------------
+ 4.1 先查当前 Pod 名（Pod 名带副本哈希，重新部署后会变，不能照抄旧值）
+
+   ssh -i C:\Users\70391\.ssh\thinkbuddy_deploy ht@10.8.65.1 `
+     "kubectl -n thinkbuddy get pods -o custom-columns=NAME:.metadata.name,CONTAINERS:.spec.containers[*].name --no-headers"
+
+   注意续行符：PowerShell 是反引号 ` ，不是 cmd 的 ^（写成 ^ 会被当成参数传给 ssh）。
+   认准"容器列表里有 geekai-api"的那个（形如 geekai-8c7497444-rxmqf）；
+   geekai-tika / geekai-web / docs-deployment 都不是。
+
+ 4.2 发布（PowerShell，在仓库根目录 D:\appwork\thinkbuddy-app 下执行）
+
+   .\pkg-deploy\android\publish-android.ps1 `
+     -Version 1.0.1 `
+     -Apk "C:\Users\70391\Desktop\apk\android-release\thinkbuddy.apk" `
+     -NotesFile "C:\Users\70391\Desktop\apk\android-release\notes.json" `
+     -Server 10.8.65.1 -SshUser ht `
+     -IdentityFile C:\Users\70391\.ssh\thinkbuddy_deploy `
+     -Pod geekai-8c7497444-rxmqf
+
+   说明
+   * -Version 填的是 pubspec 的主.次.修，不带 +2。填错会写出 dt1.0.1.apk 之类
+     的错误归档名；脚本会校验"至少两段数字"。
+   * 不要传 -Build：脚本自己用 aapt2 从 APK 读 versionCode（这次会打印
+     "BUILD 未指定，取自 APK: versionCode=2002"）。只有本机找不到 aapt2 时才手传。
+   * -NotesFile 用 android-release 里那份 notes.json，保证与 release.json 一致。
+   * -Pod 用 4.1 查到的名字；不传则按 app=geekai + 容器名 geekai-api 自动挑选。
+
+ 4.3 脚本会做什么（看到这些输出就是正常）
+
+   BUILD 未指定，取自 APK: versionCode=2002
+   版本: 1.0.1+2002 / 文件: ThinkBuddyAndroid-dt1.0.1.apk (字节数) / SHA-256: ...
+   ctl1 暂存: /tmp/thinkbuddy-android.xxxxxxxx
+   meta.env / APK / notes.json / publish-android.sh   四个 100%（APK 约 20-60 秒）
+   → 复制到 thinkbuddy/<pod>:/var/www/app/static/update
+      已更新: ThinkBuddyAndroid-dt1.0.1.apk + thinkbuddy.apk + release.json（旧清单备份 release.json.bak）
+   安卓安装包发布完成。
+   公网自检通过: APK 200/206、固定别名 200、清单是 JSON
+   发布完成。贴到下载页的内容: ...
+
+   落盘顺序是刻意设计的：先 APK 与固定别名、最后才 release.json，
+   避免出现"客户端看到新版本但文件还是旧的"。全程用 mv 原子替换，
+   固定别名 thinkbuddy.apk 是指向归档包的硬链接，不占双份空间。
+
+ 4.4 退出码（看数字就知道下一步）
+
+   0  全部成功。ctl1 上的暂存目录已自动删除。
+   3  文件已经发布进 Pod，只有公网自检没过。**不要重传**，跑第 6 节的 --check。
+      常见原因：本机走代理偶发空响应（已内置 3 次重试）、或 nginx 的 /update/
+      没指向 /var/www/app/static/update。
+   2  脚本自身校验失败（参数/APK/meta.env/release.json 的问题），没动服务器。
+   1  意外错误。把完整输出发出来，ctl1 暂存目录会被保留以便排查。
+
+ 4.5 只上传小改动的捷径
+   发布失败但 APK 已在 ctl1 暂存目录时，不用重传 108MB：只 scp 22KB 的
+   publish-android.sh 覆盖过去，再跑脚本自己打印的那条 --remote 重试命令即可。
+   （失败时脚本会把这两条命令直接打出来，照抄。）
+
+
+--------------------------------------------------------------------------------
+ 5. 发布后验证
+--------------------------------------------------------------------------------
+ 脚本末尾已自动做完，人工复核的话：
+
+   公网自检（只验，不上传）：
+     .\pkg-deploy\android\publish-android.ps1 -Check -Version 1.0.1 `
+       -Server 10.8.65.1 -SshUser ht -IdentityFile C:\Users\70391\.ssh\thinkbuddy_deploy
+
+   -Check 不碰服务器（只发 HTTP 请求），所以它跳过了全部必填校验：
+   -Server / -SshUser 传不传都一样；-Version 只决定"要不要额外验带版本号的
+   归档包"——给了就同时验 dt1.0.1.apk，不给就只验固定别名 thinkbuddy.apk
+   和 release.json。日常复核给上更保险。
+
+ 要看到的四项
+   1. https://thinkbuddy.hanyoai.com/update/ThinkBuddyAndroid-dt1.0.1.apk  → 200，
+      Content-Type: application/vnd.android.package-archive，Content-Length = 本地字节数
+      （--check 没传 SIZE 时脚本不比对长度，只比对状态码 / 类型 / Range）
+   2. https://thinkbuddy.hanyoai.com/update/thinkbuddy.apk                  → 200，同上
+   3. https://thinkbuddy.hanyoai.com/update/release.json                    → 200，application/json，
+      version=1.0.1、build=2002、size/sha256 与 APK 一致
+   4. 断点续传：curl -s -o /dev/null -w '%{http_code}' -r 0-1023 <别名>     → 206
+
+ 真机验收（每次发版至少做一遍）
+   * 装新包：先卸载手机里任何 com.thinkbuddy.app 旧包（尤其 debug 签名的，
+     否则正式签名无法覆盖安装）。下载地址就是 /update/thinkbuddy.apk。
+   * 更新链路：装好后「关于页 → 检查更新」应提示"已是最新"（同版本正确行为）。
+   * 功能冒烟：复制文本、复制图片、拖拽（这三项走 Rust 层，最容易因依赖升级出问题）。
+
+
+--------------------------------------------------------------------------------
+ 6. 只跑自检（发布后排查用）
+--------------------------------------------------------------------------------
+   命令行：
+     .\pkg-deploy\android\publish-android.ps1 -Check -Version 1.0.1 `
+       -Server 10.8.65.1 -SshUser ht
+
+   或直接 bash（在 Git Bash 里）：
+     cd /d/appwork/thinkbuddy-app
+     VERSION=1.0.1 bash pkg-deploy/android/publish-android.sh --check
+
+   不要传 SIZE：那个值每版都变，写死在命令里必然报"Content-Length 不一致"。
+   不传 SIZE 脚本就不比长度（只比状态码、Content-Type、Range、JSON），要精确
+   比对长度就把 APK 放本地并传真实字节数：
+     VERSION=1.0.1 SIZE=$(stat -c %s /path/thinkbuddy.apk) bash ... --check
+
+   返回 0 = 全部通过；返回 3 = 有项没过（会逐条列出是 Content-Type、Content-Length、
+   Range 还是 JSON 哪一项）。
+
+
+--------------------------------------------------------------------------------
+ 7. 回滚
+--------------------------------------------------------------------------------
+ * 清单回滚：Pod 的 update 目录里保留 release.json.bak（上一版清单）。
+   但它只是数据备份，不要手工 mv，容易与 APK 不一致。
+ * 正确做法：用上一版代码重新构建、但把构建号继续往上加（例如 1.0.2+3），
+   走一遍正常发版流程。
+ * 为什么不能"发回旧号"：Android 不允许 versionCode 降级安装；
+   而且 CI 有"新版本必须大于线上"的校验，旧号会被直接拦下。
+ * 归档包（ThinkBuddyAndroid-dt<版本>.apk）一直留在服务器上，可随时人工下载
+   给用户，用作"手动装回旧版"的临时手段（需先卸载新版）。
+
+
+--------------------------------------------------------------------------------
+ 8. 故障速查
+--------------------------------------------------------------------------------
+ "Could not find method exec()" / compileSdk 版本不够
+   → super_native_extensions / irondash_engine_context 的 cargokit 与 Gradle 9 冲突。
+     已在 dependencies/ 里 vendoring 并打好补丁，出现即说明有人把
+     dependency_overrides 的 path 改回了 hosted，或 pub 缓存里的旧版本被用上了。
+
+ "APK versionCode=xxxx，但 pubspec 的 +N 按 2000+N 应得 yyyy"
+   → Flutter 的偏移规则变了，或 pubspec 的版本号被人改过。先核实再发版。
+
+ "暂存区缺少 meta.env 或 APK"
+   → 上传的文件没落在暂存目录根下。已有修复，重现则说明 scp 参数又被改回 -r。
+
+ "ctl1 上缺少 jq"       → sudo apt-get install -y jq
+ "另一个安卓发布正在运行"  → ctl1 上有 flock 互斥，等前一个跑完。
+ "在 thinkbuddy 里没有运行中的目标 Pod" → 4.1 重新查 Pod 名；或该 Pod 正在重启。
+ "公网自检未通过 / text/html"
+   → nginx 的 location /update/ 没有指向 /var/www/app/static/update；
+     改完只需 --check，不用重传。
+ "发布失败，退出码 1" + "work_dir: unbound variable"
+   → 已修复（cleanup 变量作用域）。重现则是有人把状态变量改回了 local。
+
+ 用户名不显示
+   → 打开 设置 →「Flutter 日志」→ 打开关于页（长按图标或连点版本号 7 次）
+     → 日志 → Flutter 标签 → 搜 ThinkBuddy：
+       userinfo failed status=401  → 令牌过期（冷启动常见）
+       userinfo ok: username=false → 接口没给 username，看同行的 keys=[...]
+     另外侧栏在窄屏 + 图标较多时会整块隐藏名字，那是布局不是接口。
+
+
+--------------------------------------------------------------------------------
+ 9. 两条发布路径的关系（别走混）
+--------------------------------------------------------------------------------
+ 本地脚本（第 4 节）与 CI 的 release-android 产出**同一份格式**的 release.json，
+ 字段完全一致，所以两条路都可用。区别只在：
+   * CI 会额外校验"新版本必须大于线上"；本地脚本不校验（它不知道线上状态）。
+   * CI 的 publish job 要自托管 runner；本地脚本只需要能 ssh 到 ctl1。
+ 无论走哪条，PC 端安装包用的 latest.json 都不受影响——安卓这条链路只碰
+ release.json 与 thinkbuddy.apk，两条产品线彼此独立。
+
+
+--------------------------------------------------------------------------------
+ 10. 发版前 30 秒自检清单
+--------------------------------------------------------------------------------
+ [ ] pubspec.yaml 的 version 已从 1.0.1+2 递增到下一个（两个都加）
+ [ ] pkg-deploy/android/notes-<新版本>.json 已写好，zh/en 都有 items
+ [ ] git 已推送（CI 构建的是远端代码，本地不提交等于白发）
+ [ ] 4.1 查到的 Pod 名是最新的
+ [ ] 用同一个 run 的 apk + notes.json，没有混用上次的文件
+ [ ] 发布后确认打印"公网自检通过"，并且真机装了新包能显示"已是最新"
+
+================================================================================
