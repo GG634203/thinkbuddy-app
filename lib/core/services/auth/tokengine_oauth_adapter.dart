@@ -5,12 +5,24 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../models/provider_oauth.dart';
+import '../logging/flutter_logger.dart';
 import 'oauth_callback.dart';
 import 'oauth_cancellation.dart';
 import 'oauth_failure.dart';
 import 'oauth_pkce.dart';
 import 'provider_oauth_adapter.dart';
 import 'tokengine_device_id.dart';
+
+/// Diagnostics for the account-name chain.
+///
+/// Goes to logcat through [debugPrint] and, when the user turns on the
+/// "Flutter 日志" switch, into the in-app log viewer as well — otherwise
+/// "为什么看不到用户名" can only be answered with a debugger attached.
+/// Never pass tokens or field values here; status codes and booleans only.
+void _logAccount(String line) {
+  debugPrint(line);
+  FlutterLogger.log(line, tag: 'ThinkBuddyAccount');
+}
 
 const tokengineAuthorizeUrl = '$tokengineOrigin/oauth/authorize';
 const tokengineUserInfoUrl = '$tokengineOrigin/oauth/userinfo';
@@ -310,7 +322,7 @@ class TokengineOAuthAdapter extends ProviderOAuthAdapter {
     if (!result.ok) {
       // 状态码而已，不带任何凭据。用户名不显示时，这一行用来区分
       // "userinfo 请求失败（多半是 accessToken 过期）" 和 "请求成功但字段为空"。
-      debugPrint('[ThinkBuddy] userinfo failed status=${result.status}');
+      _logAccount('[ThinkBuddy] userinfo failed status=${result.status}');
       throw _failure(result, credentials);
     }
     // 网关可能把用户对象平铺在根上，也可能包一层 `data`（同一个后端的不同
@@ -342,7 +354,7 @@ class TokengineOAuthAdapter extends ProviderOAuthAdapter {
     ]);
     if (username == null) {
       // 只打字段名，不打值：用来确认接口到底返回了哪些键。
-      debugPrint(
+      _logAccount(
         '[ThinkBuddy] userinfo has no username, keys=${body.keys.toList()}',
       );
     }

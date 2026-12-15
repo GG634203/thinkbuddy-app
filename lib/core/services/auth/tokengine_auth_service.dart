@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../providers/settings_provider.dart';
+import '../logging/flutter_logger.dart';
 import 'provider_oauth_adapter.dart';
 import 'provider_oauth_service.dart';
 import 'tokengine_oauth_adapter.dart';
@@ -223,7 +224,7 @@ class TokengineSession extends ChangeNotifier {
       if (credentials?.sessionId == saved.sessionId) _profile = profile;
       // 布尔而不是值：账号名不显示时，看这一行就知道是"接口没给 username"
       // 还是"请求根本没成功"（上一行 userinfo failed）。
-      debugPrint(
+      _logProfile(
         '[ThinkBuddy] userinfo ok: username=${profile.username != null} '
         'phone=${profile.phone != null} relay=${profile.relayToken != null}',
       );
@@ -231,7 +232,7 @@ class TokengineSession extends ChangeNotifier {
       // Balance is advisory; the sign-in state does not depend on it. But this
       // used to be silent, which made "为什么看不到用户名" impossible to answer
       // without a debugger — the name comes from the same response.
-      debugPrint('[ThinkBuddy] refreshProfile failed: $error');
+      _logProfile('[ThinkBuddy] refreshProfile failed: $error');
     } finally {
       client.close();
       _profileLoading = false;
@@ -340,4 +341,11 @@ class TokengineSession extends ChangeNotifier {
       await settings.resetCurrentModel();
     }
   }
+}
+
+/// See the note on `_logAccount` in `tokengine_oauth_adapter.dart`: logcat plus,
+/// when the user enables the "Flutter 日志" switch, the in-app log viewer.
+void _logProfile(String line) {
+  debugPrint(line);
+  FlutterLogger.log(line, tag: 'ThinkBuddyAccount');
 }
