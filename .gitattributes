@@ -5,3 +5,7 @@ tool/proot_checksums.txt text eol=lf
 # cargokit runs these through bash on Linux/macOS; a CRLF shebang fails at exec
 # with "bad interpreter" and the task dies before cargo is even invoked.
 dependencies/**/cargokit/*.sh text eol=lf
+
+# pkg-deploy 的脚本会被 scp 到 ctl1 再用 bash 直接跑。CRLF 会让每行末尾多一个 \r，
+# 变量展开、if/case 判断全部失效，而报错信息完全指不到根因（"unexpected token"）。
+pkg-deploy/**/*.sh text eol=lf

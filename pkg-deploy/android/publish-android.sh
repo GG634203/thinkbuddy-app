@@ -35,6 +35,44 @@ fail() { printf '%s\n' "$*" >&2; exit 2; }
 need() { command -v "$1" >/dev/null 2>&1 || fail "缺少命令: $1"; }
 warn() { printf '警告: %s\n' "$*" >&2; }
 
+# 远端暂存状态。必须是顶层变量，不能改成 remote_mode 里的 local：
+# cleanup 挂在 EXIT 上，而 set -e 触发退出时函数栈已经弹掉，local 变量在
+# set -u 下会炸成 "work_dir: unbound variable" —— 真实错误码被盖成 1，
+# 连 "ctl1 暂存文件已保留" 的提示都打不出来。
+DEPLOY_WORK_DIR=''
+DEPLOY_REMOTE_DIR=''
+DEPLOY_UPLOADED=0
+DEPLOY_REMOTE_CMD=''
+DEPLOY_SSH_TARGET=''
+DEPLOY_SSH_PORT=22
+DEPLOY_SSH_OPTS=()
+
+# EXIT 兜底：成功就删掉 ctl1 上的暂存目录；失败把它留着（108MB 已经传完了，
+# 重传要二十多秒），并把可以直接重试的命令打出来。
+cleanup() {
+  local result=$?
+  trap - EXIT
+  if [[ -n $DEPLOY_REMOTE_DIR ]]; then
+    if ((result == 0)); then
+      ssh "${DEPLOY_SSH_OPTS[@]}" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" \
+        "rm -rf -- '$DEPLOY_REMOTE_DIR'" || warn "ctl1 暂存目录未能清理: $DEPLOY_REMOTE_DIR"
+    else
+      printf '发布失败，ctl1 暂存文件已保留: %s\n' "$DEPLOY_REMOTE_DIR" >&2
+      printf '确认放弃后可手动清理: ssh -p %s %s "rm -rf -- %s"\n' \
+        "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" "$DEPLOY_REMOTE_DIR" >&2
+      if ((DEPLOY_UPLOADED)) && [[ -n $DEPLOY_REMOTE_CMD ]]; then
+        printf '重新登录 %s 后可直接重试，无需再次上传:\n%s\n' \
+          "$DEPLOY_SSH_TARGET" "$DEPLOY_REMOTE_CMD" >&2
+      fi
+    fi
+  fi
+  if [[ -n $DEPLOY_WORK_DIR && -d $DEPLOY_WORK_DIR ]]; then
+    rm -rf -- "$DEPLOY_WORK_DIR" || warn "本地临时目录未能清理: $DEPLOY_WORK_DIR"
+  fi
+  # 显式还原退出码，别让 cleanup 里最后一条命令的状态码顶掉真实结果。
+  exit "$result"
+}
+
 # Git for Windows 的 TMPDIR 常常是 C:\Users\...\Temp，直接拼进 bash 路径会变成
 # 带盘符的怪路径，rm/mktemp 都会出问题。统一退回到 /tmp。
 temp_root() {
@@ -433,29 +471,17 @@ main() {
     ssh_options+=(-o "UserKnownHostsFile=$DEPLOY_KNOWN_HOSTS")
   fi
 
-  local work_dir remote_dir="" upload_complete=0 remote_command=""
-  work_dir=$(mktemp -d "$(temp_root)/thinkbuddy-android.XXXXXXXXXX")
+  # cleanup 在 EXIT 上跑，那时函数的 local 已经不可见，所以连接信息另存一份。
+  DEPLOY_SSH_TARGET=$target
+  DEPLOY_SSH_PORT=$port
+  DEPLOY_SSH_OPTS=("${ssh_options[@]}")
 
-  cleanup() {
-    local result=$?
-    if [[ -n ${remote_dir:-} ]]; then
-      if ((result == 0)); then
-        ssh "${ssh_options[@]}" -p "$port" "$target" "rm -rf -- '$remote_dir'" \
-          || warn "ctl1 暂存目录未能清理: $remote_dir"
-      else
-        echo "发布失败，ctl1 暂存文件已保留: $remote_dir" >&2
-        if ((${upload_complete:-0})) && [[ -n ${remote_command:-} ]]; then
-          echo "重新登录 $target 后可直接重试，无需再次上传:" >&2
-          printf '%s\n' "$remote_command" >&2
-        fi
-      fi
-    fi
-    rm -rf -- "$work_dir"
-  }
+  DEPLOY_WORK_DIR=$(mktemp -d "$(temp_root)/thinkbuddy-android.XXXXXXXXXX")
   trap cleanup EXIT
 
-  mkdir -p "$work_dir/payload"
-  cp -- "$apk" "$work_dir/payload/$apk_name"
+  local payload_dir="$DEPLOY_WORK_DIR/payload"
+  mkdir -p "$payload_dir"
+  cp -- "$apk" "$payload_dir/$apk_name"
   {
     printf "APK_NAME='%s'\n" "$apk_name"
     printf "VERSION='%s'\n" "$VERSION"
@@ -465,8 +491,8 @@ main() {
     printf "ALIAS_URL='%s'\n" "$alias_url"
     printf "ARCHIVE_URL='%s'\n" "$archive_url"
     if [[ -n ${NOTES_FILE:-} ]]; then printf "HAS_NOTES='1'\n"; else printf "HAS_NOTES='0'\n"; fi
-  } > "$work_dir/payload/$META_NAME"
-  [[ -n ${NOTES_FILE:-} ]] && cp -- "$NOTES_FILE" "$work_dir/payload/notes.json"
+  } > "$payload_dir/$META_NAME"
+  [[ -n ${NOTES_FILE:-} ]] && cp -- "$NOTES_FILE" "$payload_dir/notes.json"
 
   echo "版本: $VERSION+$BUILD"
   echo "文件: $apk_name ($size bytes)"
@@ -475,23 +501,28 @@ main() {
   echo "别名: $alias_url"
   echo "目标: $namespace / $container:$update_dir"
 
-  if ! remote_dir=$(ssh "${ssh_options[@]}" -p "$port" "$target" \
+  if ! DEPLOY_REMOTE_DIR=$(ssh "${ssh_options[@]}" -p "$port" "$target" \
       'command -v jq >/dev/null || { echo "ctl1 需要 jq: sudo apt-get install -y jq" >&2; exit 2; }; mktemp -d /tmp/thinkbuddy-android.XXXXXXXXXX'); then
-    remote_dir=""
+    DEPLOY_REMOTE_DIR=''
     fail "无法连接 ctl1（$target:$port），或 ctl1 上缺少 jq"
   fi
-  [[ $remote_dir =~ $STAGE_PATTERN ]] || { remote_dir=; fail 'ctl1 未返回有效的暂存目录'; }
-  echo "ctl1 暂存: $remote_dir"
+  [[ $DEPLOY_REMOTE_DIR =~ $STAGE_PATTERN ]] || { DEPLOY_REMOTE_DIR=''; fail 'ctl1 未返回有效的暂存目录'; }
+  echo "ctl1 暂存: $DEPLOY_REMOTE_DIR"
 
-  scp "${ssh_options[@]}" -P "$port" -r \
-    "$work_dir/payload" "${BASH_SOURCE[0]}" "$target:$remote_dir/"
+  # 只点名这几个文件，且不加 -r：scp -r 会把 payload 目录本身拷成
+  # $remote_dir/payload/，而远端是 cd "$remote_dir" 后直接检查 meta.env 与 APK，
+  # 于是必然报"暂存区缺少 meta.env 或 APK"。
+  local -a uploads=("$payload_dir/$META_NAME" "$payload_dir/$apk_name")
+  if [[ -n ${NOTES_FILE:-} ]]; then uploads+=("$payload_dir/notes.json"); fi
+  scp "${ssh_options[@]}" -P "$port" \
+    "${uploads[@]}" "${BASH_SOURCE[0]}" "$target:$DEPLOY_REMOTE_DIR/"
 
-  printf -v remote_command 'POD_NAME=%q bash %q --remote %q %q %q %q %q' \
-    "$pod_name" "$remote_dir/${BASH_SOURCE[0]##*/}" "$remote_dir" \
+  printf -v DEPLOY_REMOTE_CMD 'POD_NAME=%q bash %q --remote %q %q %q %q %q' \
+    "$pod_name" "$DEPLOY_REMOTE_DIR/${BASH_SOURCE[0]##*/}" "$DEPLOY_REMOTE_DIR" \
     "$namespace" "$selector" "$container" "$update_dir"
-  upload_complete=1
+  DEPLOY_UPLOADED=1
 
-  ssh "${ssh_options[@]}" -p "$port" "$target" "$remote_command"
+  ssh "${ssh_options[@]}" -p "$port" "$target" "$DEPLOY_REMOTE_CMD"
 
   check_public "$archive_url" "$json_url" "$alias_url" "$size"
 
