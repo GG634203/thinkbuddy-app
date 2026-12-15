@@ -9,6 +9,7 @@ import 'core/services/usage/usage_recorder.dart';
 import 'core/services/auth/provider_oauth_service.dart';
 import 'core/services/auth/tokengine_auth_service.dart';
 import 'core/branding/app_brand.dart';
+import 'features/auth/widgets/account_name_sync.dart';
 import 'features/auth/widgets/auth_gate.dart';
 import 'package:Kelivo/core/services/sandbox/workspace_channel.dart';
 import 'package:Kelivo/core/providers/external_mounts_provider.dart';
@@ -1444,7 +1445,7 @@ class MyApp extends StatelessWidget {
                 navigatorObservers: <NavigatorObserver>[routeObserver],
                 home: RestoreOutcomeNotice(
                   outcome: restoreOutcome,
-                  child: AuthGate(child: _selectHome()),
+                  child: AccountNameSync(child: AuthGate(child: _selectHome())),
                 ),
                 builder: (ctx, child) {
                   final appTheme = Theme.of(ctx);

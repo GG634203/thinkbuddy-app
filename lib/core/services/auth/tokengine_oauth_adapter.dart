@@ -19,12 +19,16 @@ const tokengineRevokeUrl = '$tokengineOrigin/oauth/revoke';
 /// Account fields shown on the ThinkBuddy account screen.
 class TokengineProfile {
   const TokengineProfile({
+    this.username,
     this.phone,
     this.balance,
     this.plan,
     this.relayToken,
   });
 
+  /// Account username from `/oauth/userinfo`; the ThinkBuddy build shows it as
+  /// the signed-in user's display name across the app.
+  final String? username;
   final String? phone;
   final double? balance;
   final String? plan;
@@ -307,6 +311,7 @@ class TokengineOAuthAdapter extends ProviderOAuthAdapter {
     final data = result.data;
     final user = oauthMap(data['user']);
     return TokengineProfile(
+      username: oauthString(data['username']) ?? oauthString(user['username']),
       phone: oauthString(data['phone']) ?? oauthString(user['phone']),
       balance: oauthNumber(data['balance']) ?? oauthNumber(user['balance']),
       plan: oauthString(data['plan']) ?? oauthString(user['plan']),

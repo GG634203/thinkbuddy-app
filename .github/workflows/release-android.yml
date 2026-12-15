@@ -1,0 +1,385 @@
+name: release-android
+
+# 从源码到「可下载的安卓包」的一条龙：
+#   Actions → release-android → Run workflow
+#
+#   publish = false（默认）：只构建 + 生成 release.json，产物在本次 run 的 Artifacts
+#                            （android-release：thinkbuddy.apk / release.json / notes.json）
+#   publish = true         ：构建完直接推到 https://thinkbuddy.hanyoai.com/update/，
+#                            需要一台能访问 ctl1 的自托管 runner（见文件末尾说明）
+#
+# 为什么复用 build-apk.yml 而不是抄一遍步骤：签名闸门、内置镜像校验、proot 校验、
+# ABI 校验那几段是踩过坑才写出来的，抄一份必然分叉，最后两边行为不一样。
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: '构建后直接发布上线（需要自托管 runner + 部署 secrets）'
+        type: boolean
+        default: false
+      bundle_image:
+        description: '把内置镜像打进 APK（从最近的 build-docgen-image 产物取）'
+        type: boolean
+        default: true
+      flutter_version:
+        description: 'Flutter 版本'
+        type: string
+        default: '3.50.1'
+      base_url:
+        description: '更新目录基地址（末尾不要加 /）'
+        type: string
+        default: 'https://thinkbuddy.hanyoai.com/update'
+      notes_file:
+        description: '更新说明 JSON（留空 = 自动用 pkg-deploy/android/notes-<version>.json）'
+        type: string
+        default: ''
+
+# 发布不能并发：两个 run 同时往同一个目录里落 release.json，最后谁赢看运气。
+concurrency:
+  group: release-android
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) 构建：走现成的 build-apk.yml（artifact 名 thinkbuddy-apk）
+  # ---------------------------------------------------------------------------
+  build:
+    name: 构建 arm64 APK
+    uses: ./.github/workflows/build-apk.yml
+    secrets: inherit
+    with:
+      bundle_image: ${{ inputs.bundle_image }}
+      flutter_version: ${{ inputs.flutter_version }}
+
+  # ---------------------------------------------------------------------------
+  # 2) 生成 release.json：客户端只认这个文件
+  # ---------------------------------------------------------------------------
+  manifest:
+    name: 生成 release.json
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      build: ${{ steps.meta.outputs.build }}
+      size: ${{ steps.meta.outputs.size }}
+      sha256: ${{ steps.meta.outputs.sha256 }}
+    steps:
+      - name: 📦 检出代码
+        uses: actions/checkout@v4
+
+      - name: 📥 取回 APK
+        uses: actions/download-artifact@v4
+        with:
+          name: thinkbuddy-apk
+          path: dist
+
+      - name: 🧮 读版本号并做基本校验
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw=$(awk '/^version:/{print $2}' pubspec.yaml | tr -d '\r')
+          version=${raw%%+*}
+          build=${raw#*+}
+          if [ "$version" = "$raw" ] || [ -z "$build" ]; then
+            echo "::error::pubspec.yaml 的 version 必须是 x.y.z+N 形式，当前: $raw"; exit 1
+          fi
+
+          # 和 lib/core/services/update/update_manifest.dart 的 _versionPattern 对齐，
+          # 客户端解析不了的值在这里就拦住，别等用户更新失败才发现。
+          [[ $version =~ ^[0-9]{1,8}(\.[0-9]{1,8}){1,2}$ ]] \
+            || { echo "::error::版本号不合规（需 x.y.z，至少两段数字）: $version"; exit 1; }
+          [[ $build =~ ^[1-9][0-9]{0,9}$ ]] \
+            || { echo "::error::构建号必须是正整数: $build"; exit 1; }
+
+          apk=dist/thinkbuddy.apk
+          [ -f "$apk" ] || { echo "::error::artifact 里没有 thinkbuddy.apk"; ls -la dist; exit 1; }
+          # 站点把 404 兜底成 HTML 时，拿到的就是 html。PK 是 zip/APK 的魔数。
+          [ "$(head -c 2 "$apk")" = "PK" ] || { echo "::error::dist/thinkbuddy.apk 不是有效 APK"; exit 1; }
+
+          size=$(wc -c < "$apk")
+          sha=$(sha256sum "$apk" | awk '{print $1}')
+          echo "版本 $version+$build，$size bytes，sha256=$sha"
+
+          {
+            echo "version=$version"
+            echo "build=$build"
+            echo "size=$size"
+            echo "sha256=$sha"
+            echo "apk_name=ThinkBuddyAndroid-dt$version.apk"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 🛡️ 新版本必须大于线上版本
+        shell: bash
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          NEW_VERSION: ${{ steps.meta.outputs.version }}
+          NEW_BUILD: ${{ steps.meta.outputs.build }}
+        run: |
+          set -euo pipefail
+          live=$(curl -fsS --max-time 20 "$BASE_URL/release.json" 2>/dev/null || true)
+          if [ -z "$live" ]; then
+            echo "线上还没有 release.json（首次发布），跳过版本比较"
+            exit 0
+          fi
+          case "$live" in
+            \{*) ;;
+            *) echo "::warning::线上 release.json 不是 JSON 对象，跳过比较"; exit 0 ;;
+          esac
+          cur=$(printf '%s' "$live" | jq -r '"\(.version)+\(.build)"')
+          python3 - "$NEW_VERSION" "$NEW_BUILD" "$cur" <<'PY'
+          import sys
+          new_v, new_b = sys.argv[1], int(sys.argv[2])
+          cur_v, cur_b = sys.argv[3].split('+')
+          cur_b = int(cur_b)
+
+          def parts(v):
+              p = [int(x) for x in v.split('.') if x.isdigit()]
+              return (p + [0, 0])[:3]
+
+          if (parts(new_v), new_b) <= (parts(cur_v), cur_b):
+              print(f'::error::新版本 {new_v}+{new_b} 不大于线上 {cur_v}+{cur_b}，客户端不会认为这是更新')
+              sys.exit(1)
+          print(f'版本检查通过: {cur_v}+{cur_b} → {new_v}+{new_b}')
+          PY
+
+      - name: 📝 生成 release.json
+        shell: bash
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          NOTES_INPUT: ${{ inputs.notes_file }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SIZE: ${{ steps.meta.outputs.size }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          # 客户端读的是这个固定名（AppBrand.androidPackageFileName）
+          ALIAS_NAME: thinkbuddy.apk
+        run: |
+          set -euo pipefail
+          base=${BASE_URL%/}
+
+          notes_path=${NOTES_INPUT:-pkg-deploy/android/notes-$VERSION.json}
+          if [ -n "${NOTES_INPUT:-}" ] && [ ! -f "$NOTES_INPUT" ]; then
+            echo "::error::指定的 notes_file 不存在: $NOTES_INPUT"; exit 1
+          fi
+          if [ -f "$notes_path" ]; then
+            jq -e 'type == "object"
+                   and (.zh | type == "array") and (.en | type == "array")
+                   and ([.zh[], .en[]] | all(has("items")))' "$notes_path" > /dev/null \
+              || { echo "::error::$notes_path 结构不对，应为 {\"zh\":[{\"title\":\"\",\"items\":[\"\"]}],\"en\":[...]}"; exit 1; }
+            jq -c . "$notes_path" > dist/notes.json
+            echo "更新说明: $notes_path"
+          else
+            echo "::warning::没有 $notes_path，使用默认说明（建议补一份，用户看得到这段）"
+            jq -cn '{zh:[{title:"本次更新",items:["版本更新与问题修复"]}],
+                     en:[{title:"What'"'"'s new",items:["Updates and bug fixes"]}]}' > dist/notes.json
+          fi
+
+          # 字段与 pkg-deploy/android/publish-android.sh 生成的完全一致，
+          # 两条发布路径（CI / 本地脚本）产出同一份清单，出问题好对比。
+          jq -n \
+            --arg version "$VERSION" \
+            --argjson build "$BUILD" \
+            --arg date "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
+            --arg filename "$ALIAS_NAME" \
+            --arg archive "$APK_NAME" \
+            --argjson size "$SIZE" \
+            --arg sha256 "$SHA256" \
+            --arg url "$base/$ALIAS_NAME" \
+            --arg archive_url "$base/$APK_NAME" \
+            --slurpfile notes dist/notes.json \
+            '{
+              version: $version,
+              build: $build,
+              date: $date,
+              filename: $filename,
+              archive: $archive,
+              size: $size,
+              sha256: $sha256,
+              url: $url,
+              archive_url: $archive_url,
+              notes: $notes[0]
+            }' > dist/release.json
+
+          # 用客户端那套字段约束回验一遍，别把解析不了的东西发出去
+          jq -e '(.version | type == "string") and (.build | type == "number" and . > 0)
+                 and (.date | type == "string")
+                 and (.notes.zh | length > 0) and (.notes.en | length > 0)' \
+            dist/release.json > /dev/null || { echo "::error::生成的 release.json 自检失败"; cat dist/release.json; exit 1; }
+
+          echo "--- release.json ---"
+          cat dist/release.json
+
+      - name: 🔐 读签名证书指纹
+        shell: bash
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs dist/thinkbuddy.apk | tee dist/certs.txt | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
+          else
+            echo "::warning::没找到 apksigner，跳过证书指纹"
+            : > dist/certs.txt
+          fi
+
+      - name: 📋 写 run 摘要
+        shell: bash
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD: ${{ steps.meta.outputs.build }}
+          SIZE: ${{ steps.meta.outputs.size }}
+          SHA256: ${{ steps.meta.outputs.sha256 }}
+          APK_NAME: ${{ steps.meta.outputs.apk_name }}
+          BASE_URL: ${{ inputs.base_url }}
+        run: |
+          set -euo pipefail
+          base=${BASE_URL%/}
+          {
+            echo "## ThinkBuddy Android $VERSION ($BUILD)"
+            echo
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 归档包 | \`$APK_NAME\` |"
+            echo "| 大小 | $SIZE bytes ($((SIZE / 1048576)) MB) |"
+            echo "| SHA-256 | \`$SHA256\` |"
+            echo "| 下载地址 | $base/$APK_NAME |"
+            echo "| 固定别名 | $base/thinkbuddy.apk |"
+            echo "| 清单 | $base/release.json |"
+            echo
+            if [ -s dist/certs.txt ]; then
+              echo '```'
+              grep -E 'certificate (DN|SHA-256)' dist/certs.txt || true
+              echo '```'
+            fi
+            echo
+            if [ "${{ inputs.publish }}" != "true" ]; then
+              echo "> 本次只构建，**没有上线**。把 Artifacts 里的 \`android-release\` 下下来，"
+              echo "> 在能连 ctl1 的机器上跑：\`bash pkg-deploy/android/publish-android.sh thinkbuddy.apk\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📤 上传发布包
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: |
+            dist/thinkbuddy.apk
+            dist/release.json
+            dist/notes.json
+            dist/certs.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  # ---------------------------------------------------------------------------
+  # 3) 发布：只在 publish=true 时跑，必须落在自托管 runner 上
+  # ---------------------------------------------------------------------------
+  publish:
+    name: 发布到更新目录
+    needs: [build, manifest]
+    if: ${{ inputs.publish }}
+    # 自托管 runner 必须能访问 ctl1（10.8.65.1 是内网地址，GitHub 托管 runner 连不上）
+    runs-on: [self-hosted, thinkbuddy-deploy]
+    environment: android-release
+    steps:
+      - name: 📦 检出代码（要 pkg-deploy 里的脚本）
+        uses: actions/checkout@v4
+
+      - name: 📥 取回发布包
+        uses: actions/download-artifact@v4
+        with:
+          name: android-release
+          path: dist
+
+      - name: 🔑 准备 SSH 凭据
+        shell: bash
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          PORT: ${{ secrets.DEPLOY_PORT }}
+        run: |
+          set -euo pipefail
+          [ -n "$SSH_KEY" ] || { echo "::error::缺少 secret DEPLOY_SSH_KEY（部署私钥全文）"; exit 1; }
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ssh/id"
+          chmod 600 "$RUNNER_TEMP/ssh/id"
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/ssh/known_hosts"
+          else
+            # 没有登记指纹就现场抓一份。首次连接不校验的话，中间人可以冒充 ctl1。
+            ssh-keyscan -p "${PORT:-22}" "$HOST" > "$RUNNER_TEMP/ssh/known_hosts" 2>/dev/null || true
+            echo "::warning::没用 DEPLOY_KNOWN_HOSTS，指纹来自 ssh-keyscan，建议固定一份到 secret"
+          fi
+          # 脚本里会自己检查这些命令，这里先失败得更明确
+          for c in ssh scp sha256sum curl kubectl jq flock; do
+            command -v "$c" > /dev/null || { echo "::error::自托管 runner 缺少命令: $c"; exit 1; }
+          done
+
+      - name: 🚀 执行发布脚本
+        shell: bash
+        env:
+          VERSION: ${{ needs.manifest.outputs.version }}
+          BUILD: ${{ needs.manifest.outputs.build }}
+          BASE_URL: ${{ inputs.base_url }}
+          NOTES_FILE: dist/notes.json
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_SSH_KEY: ${{ runner.temp }}/ssh/id
+          DEPLOY_KNOWN_HOSTS: ${{ runner.temp }}/ssh/known_hosts
+          K8S_NAMESPACE: ${{ secrets.K8S_NAMESPACE }}
+          K8S_POD: ${{ secrets.K8S_POD }}
+          K8S_CONTAINER: ${{ secrets.K8S_CONTAINER }}
+        run: |
+          set -euo pipefail
+          bash pkg-deploy/android/publish-android.sh dist/thinkbuddy.apk
+
+  # ---------------------------------------------------------------------------
+  # 4) 上线后自检：用的是脚本自带的 --check，和本地跑的一模一样
+  # ---------------------------------------------------------------------------
+  verify:
+    name: 公网自检
+    needs: [manifest, publish]
+    if: ${{ inputs.publish }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📦 检出代码
+        uses: actions/checkout@v4
+
+      - name: 🔎 检查线上文件
+        shell: bash
+        env:
+          VERSION: ${{ needs.manifest.outputs.version }}
+          BASE_URL: ${{ inputs.base_url }}
+        run: bash pkg-deploy/android/publish-android.sh --check
+
+# ---------------------------------------------------------------------------
+# 说明
+# ---------------------------------------------------------------------------
+# 为什么 publish 要自托管 runner：
+#   ctl1 是 10.8.65.1（内网），GitHub 托管 runner 在公网，SSH 根本到不了。
+#   要自动化，就在内网找一台常开的机器（或者 ctl1 自己）装 runner：
+#     Settings → Actions → Runners → New self-hosted runner
+#     打标签：self-hosted, thinkbuddy-deploy
+#   那台机器需要：bash、ssh、scp、curl、sha256sum、kubectl（有集群权限）、jq、flock。
+#
+# 需要的 secrets（Settings → Secrets and variables → Actions）：
+#   DEPLOY_HOST           ctl1 地址，如 10.8.65.1
+#   DEPLOY_USER           如 ht
+#   DEPLOY_PORT           22（可省略）
+#   DEPLOY_SSH_KEY        部署私钥全文（-----BEGIN ... END-----）
+#   DEPLOY_KNOWN_HOSTS    ctl1 的主机指纹（ssh-keyscan -p 22 10.8.65.1），建议固定
+#   K8S_NAMESPACE         thinkbuddy（可省略，默认就是）
+#   K8S_POD               目标 Pod 名（强烈建议固定，避免误写 geekai-tika / geekai-web）
+#   K8S_CONTAINER         geekai-api（可省略）
+#
+# 没有自托管 runner 也能发：publish 留 false，下载 Artifacts 里的 android-release，
+# 在能连 ctl1 的电脑上跑
+#   VERSION=<版本> BUILD=<构建号> DEPLOY_HOST=... DEPLOY_USER=... \
+#   NOTES_FILE=notes.json bash pkg-deploy/android/publish-android.sh thinkbuddy.apk

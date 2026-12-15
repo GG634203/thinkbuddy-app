@@ -2,7 +2,7 @@ name: build-apk
 
 # 手动触发，只出 arm64-v8a 一个包：
 #   Actions → 左侧 build-apk → Run workflow → 选分支 → Run
-#   跑完在本页底部 Artifacts 下载 Kelivo-APK-arm64-v8a。
+#   跑完在本页底部 Artifacts 下载 thinkbuddy-apk（内含 thinkbuddy.apk）。
 #
 # 为什么默认要去取镜像：内置文档镜像（62MB）不在版本库里（.gitignore 的
 # /android/app/src/main/assets/rootfs/*.rtar），谁 clone 都没有这个文件。
@@ -12,6 +12,7 @@ name: build-apk
 # 想故意打一个不带镜像的薄包，就把 bundle_image 关掉。
 
 on:
+  # 单独手动跑：只要 APK，不生成清单、不发布。
   workflow_dispatch:
     inputs:
       bundle_image:
@@ -24,6 +25,18 @@ on:
         # 必须 >=3.50.1：android/settings.gradle.kts 把 AGP 钉在 9.1.1，
         # 注释写明 "Flutter 3.50.1 links against AGP 9 APIs and rejects AGP below 9.1.1"。
         # 用 3.47.6 这种刚好压在 pubspec.lock 下界上的版本，会在 gradle 配置期就炸。
+        default: '3.50.1'
+  # 被 release-android.yml 复用：发布流程需要同一个构建产物，
+  # 复制一份步骤迟早会分叉，所以这里只开一个入口。
+  workflow_call:
+    inputs:
+      bundle_image:
+        description: '把内置镜像打进 APK'
+        type: boolean
+        default: true
+      flutter_version:
+        description: 'Flutter 版本'
+        type: string
         default: '3.50.1'
 
 # 手动跑两次同一个分支没有意义，后一次顶掉前一次。
@@ -122,11 +135,14 @@ jobs:
           echo "✅ 签名配置已写入"
 
       - name: 🔎 签名状态
+        # 硬闸：没有上传密钥就不出包。debug 签名的包永远无法被正式签名的包
+        # 覆盖升级，发一个出去等于把那一批用户锁在旧版本上。
         run: |
           if [ -f android/key.properties ]; then
             echo "✅ 使用 release keystore 签名"
           else
-            echo "::warning::没有签名 secrets，本次退回 debug key —— 装得上，但不要拿去上架"
+            echo "::error::缺少签名 secrets（SIGN_KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD），拒绝产出发布包"
+            exit 1
           fi
 
       - name: 🧱 取内置镜像并落地
@@ -228,20 +244,33 @@ jobs:
             exit 1
           fi
 
-      - name: 📦 重命名 APK
+      - name: 📦 重命名 APK 并输出校验信息
+        # 官网固定发布同一个文件名，应用内更新器下载的也是它
+        # （lib/core/branding/app_brand.dart 的 androidPackageFileName）。
         run: |
           set -euo pipefail
           VERSION=$(awk '/^version:/{print $2}' pubspec.yaml | tr -d '\r')
-          SHORT_SHA=$(git rev-parse --short HEAD)
           cd build/app/outputs/flutter-apk
           test -f app-arm64-v8a-release.apk
-          mv app-arm64-v8a-release.apk "Kelivo_android_${VERSION}_${SHORT_SHA}_arm64-v8a.apk"
+          mv app-arm64-v8a-release.apk thinkbuddy.apk
           ls -la
+          echo "版本: $VERSION"
+          echo "大小: $(wc -c < thinkbuddy.apk) bytes"
+          echo "--- SHA-256（贴到下载页供用户自检）---"
+          sha256sum thinkbuddy.apk
+          # 证书指纹必须和上一版一致，否则老用户只能卸载重装。
+          echo "--- 签名证书指纹 ---"
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs thinkbuddy.apk
+          else
+            echo "::warning::没找到 apksigner，跳过证书指纹输出"
+          fi
 
       - name: 📤 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: Kelivo-APK-arm64-v8a
-          path: build/app/outputs/flutter-apk/Kelivo_android_*_arm64-v8a.apk
+          name: thinkbuddy-apk
+          path: build/app/outputs/flutter-apk/thinkbuddy.apk
           if-no-files-found: error
           retention-days: 30

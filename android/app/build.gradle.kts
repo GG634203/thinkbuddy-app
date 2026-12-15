@@ -33,7 +33,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.psyche.kelivo"
+        applicationId = "com.thinkbuddy.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -84,13 +84,11 @@ android {
 
     buildTypes {
         getByName("release") {
-            // No key.properties in this checkout, so sign with the debug key (the
-            // Flutter app template default) to keep the release APKs installable.
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Sign with the long-lived upload key only. A debug-signed package
+            // can never be replaced by a properly signed one, so shipping one
+            // would end the in-app update path for those installs. A checkout
+            // without key.properties fails `assembleRelease` instead.
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

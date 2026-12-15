@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/models/quote_ref.dart';
+import '../../../core/providers/user_provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../desktop/desktop_glass_popover.dart';
 import '../../../shared/widgets/ios_tactile.dart';
@@ -138,6 +140,20 @@ class _QuoteChipState extends State<QuoteChip> {
     _closeTimer = Timer(const Duration(milliseconds: 150), _portal.hide);
   }
 
+  /// Author label for the preview. User messages carry no model id, so fall
+  /// back to the signed-in account name instead of the generic "User"/"用户".
+  String _authorLabel(BuildContext context, AppLocalizations l10n) {
+    final model = widget.quote.model;
+    if (model != null && model.trim().isNotEmpty) return model;
+    try {
+      final name = Provider.of<UserProvider>(context, listen: false).name;
+      if (name.trim().isNotEmpty) return name;
+    } on ProviderNotFoundException {
+      // Standalone previews and tests render the chip without the app tree.
+    }
+    return l10n.userProviderDefaultUserName;
+  }
+
   Widget _mobilePreview(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
@@ -176,10 +192,7 @@ class _QuoteChipState extends State<QuoteChip> {
       ),
       children: [
         Text(
-          [
-            widget.quote.model ?? l10n.userProviderDefaultUserName,
-            timestamp,
-          ].join(' · '),
+          [_authorLabel(context, l10n), timestamp].join(' · '),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -266,7 +279,7 @@ class _QuoteChipState extends State<QuoteChip> {
             children: [
               Expanded(
                 child: Text(
-                  widget.quote.model ?? l10n.userProviderDefaultUserName,
+                  _authorLabel(context, l10n),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),

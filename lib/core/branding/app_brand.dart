@@ -7,6 +7,10 @@
 ///
 /// That split applies to the built-in fetch MCP server too: `kelivo_fetch` is a
 /// stable id, and only its user-visible name follows [appName].
+library;
+
+import 'dart:io';
+
 class AppBrand {
   const AppBrand._();
 
@@ -26,10 +30,41 @@ class AppBrand {
   /// Owl mark used on the sign-in screen and as the provider avatar.
   static const String logoAsset = 'assets/branding/thinkbuddy_logo.png';
 
-  /// ThinkBuddy ships outside the Kelivo release channel. The built-in updater
-  /// queries Kelivo's own release feed and would offer to install a Kelivo APK
-  /// over this build, so every update entry point is disabled here.
-  static const bool appUpdatesEnabled = false;
+  /// In-app updates are published from the ThinkBuddy website, so they exist on
+  /// Android only. Desktop builds of this app have no release channel here and
+  /// keep every update entry point hidden.
+  static bool get appUpdatesEnabled => Platform.isAndroid;
+
+  /// Name served by the website and reused for the downloaded copy in the app
+  /// cache. A release replaces that single file instead of inventing a new one.
+  static const String androidPackageFileName = 'thinkbuddy.apk';
+
+  /// The "see all release notes" button in the update sheet carries Kelivo-era
+  /// copy that says GitHub while the link itself opens [downloadPage].
+  ///
+  /// Deliberately off, permanently: fixing it means retranslating seven ARB
+  /// files plus recomputing the `tool/l10n/state/*.json` fingerprints, and the
+  /// product does not want that entry point anyway. Do not wire it back on.
+  static const bool showReleaseNotesLink = false;
+
+  /// Release metadata read by the updater. Plain HTTP is rejected by
+  /// `UpdateHttp`, so this must stay HTTPS.
+  static final Uri updateManifest = Uri.https(
+    'thinkbuddy.hanyoai.com',
+    '/update/release.json',
+  );
+
+  /// Overwritten in place for every release.
+  ///
+  /// Every version also ships a `ThinkBuddyAndroid-dt<version>.apk` alongside;
+  /// this fixed name is a hard link to the newest one.
+  static final Uri androidPackage = Uri.https(
+    'thinkbuddy.hanyoai.com',
+    '/update/$androidPackageFileName',
+  );
+
+  /// Opened by the "release page" link in the update sheet.
+  static final Uri downloadPage = Uri.https('thinkbuddy.hanyoai.com', '/');
 
   /// Baseline identity for an assistant that has no system prompt.
   ///

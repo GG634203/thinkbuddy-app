@@ -1,0 +1,26 @@
+{
+  "zh": [
+    {
+      "title": "首个正式版本",
+      "items": [
+        "全新 ThinkBuddy 品牌与界面视觉",
+        "学习教练对话，支持多模型切换",
+        "图片提问、文件上传与文档解析",
+        "本地会话存储，支持 WebDAV / S3 备份",
+        "安卓端支持应用内更新"
+      ]
+    }
+  ],
+  "en": [
+    {
+      "title": "First release",
+      "items": [
+        "New ThinkBuddy branding and refreshed UI",
+        "Learning-coach chat with switchable models",
+        "Ask with images, upload files, parse documents",
+        "Local conversation storage with WebDAV / S3 backup",
+        "In-app updates on Android"
+      ]
+    }
+  ]
+}

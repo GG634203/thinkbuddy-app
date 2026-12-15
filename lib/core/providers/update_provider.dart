@@ -54,6 +54,11 @@ class UpdateProvider extends ChangeNotifier {
   late SharedPreferences _prefs;
   UpdatePlatform platform = const UpdatePlatform(UpdateTarget.releasePage);
   String currentVersion = '';
+
+  /// `versionCode` from the installed package. Android refuses a package whose
+  /// `versionCode` is not higher, so the version string alone cannot decide
+  /// whether a release is installable.
+  int currentBuild = 0;
   UpdateManifest? release;
   UpdateManifest? installed;
   String? previousVersion;
@@ -93,7 +98,9 @@ class UpdateProvider extends ChangeNotifier {
   Future<void> _restore() async {
     _prefs = await SharedPreferences.getInstance();
     platform = await detectPlatform();
-    currentVersion = (await PackageInfo.fromPlatform()).version;
+    final pkg = await PackageInfo.fromPlatform();
+    currentVersion = pkg.version;
+    currentBuild = int.tryParse(pkg.buildNumber) ?? 0;
     _invalidName = _prefs.getString(_invalidKey);
     final last = _prefs.getInt(_lastCheckKey);
     if (last != null) lastCheck = DateTime.fromMillisecondsSinceEpoch(last);
@@ -113,20 +120,22 @@ class UpdateProvider extends ChangeNotifier {
       final info = UpdateManifest.fromJson(
         snapshot['release'] as Map<String, dynamic>,
       );
-      final comparison = UpdateManifest.compareVersions(
-        info.version,
-        currentVersion,
-      );
+      final comparison = info.compareTo(currentVersion, currentBuild);
       final name = info.filename(platform);
+      final from = snapshot['from'] as String?;
+      // A snapshot written by an older build has no `fromBuild`; treat that as
+      // "already running the recorded build" so it is never announced twice.
+      final fromBuild = snapshot['fromBuild'] as int? ?? currentBuild;
       if (comparison <= 0) {
-        if (comparison == 0 && snapshot['from'] != currentVersion) {
+        if (comparison == 0 &&
+            (from != currentVersion || fromBuild != currentBuild)) {
           installed = info;
-          previousVersion = snapshot['from'] as String?;
+          previousVersion = from;
         }
         await _prefs.remove(_snapshotKey);
       } else if (name != null &&
           snapshot['name'] == name &&
-          _prefs.getString(_skippedKey) != info.version) {
+          _prefs.getString(_skippedKey) != info.id) {
         final file = await downloader.package(name);
         release = info;
         total = snapshot['total'] as int;
@@ -200,11 +209,11 @@ class UpdateProvider extends ChangeNotifier {
       final info = await source.check(
         platform,
         currentVersion,
+        currentBuild: currentBuild,
         country: country,
       );
       if (_disposed || revision != _actionRevision) return;
-      if (info == null ||
-          !manual && _prefs.getString(_skippedKey) == info.version) {
+      if (info == null || !manual && _prefs.getString(_skippedKey) == info.id) {
         _applyingCheck = true;
         if (_file != null) await downloader.removePackage(_file!);
         await _prefs.remove(_snapshotKey);
@@ -221,7 +230,7 @@ class UpdateProvider extends ChangeNotifier {
         var missing = false;
         if (file != null && name != null) {
           try {
-            size = await source.packageSize(info.packageUrls(name));
+            size = await source.packageSize(info.packageUrls(platform));
           } on UpdatePackageUnavailable {
             // A release may omit an optional architecture or renderer on both hosts.
             missing = true;
@@ -246,6 +255,7 @@ class UpdateProvider extends ChangeNotifier {
           jsonEncode({
             'release': info.toJson(),
             'from': currentVersion,
+            'fromBuild': currentBuild,
             'total': size,
             'name': file == null ? null : name,
           }),
@@ -281,12 +291,14 @@ class UpdateProvider extends ChangeNotifier {
   Future<void> skip() async {
     if (phase != UpdatePhase.available || _applyingCheck) return;
     _actionRevision++;
-    final version = release!.version;
+    // Keyed by the full release id: a rebuilt package of the same marketing
+    // version must be announced again.
+    final id = release!.id;
     phase = UpdatePhase.idle;
     if (check != UpdateCheck.checking) check = UpdateCheck.idle;
     _notify();
     await Future.wait([
-      _prefs.setString(_skippedKey, version),
+      _prefs.setString(_skippedKey, id),
       _prefs.remove(_snapshotKey),
     ]);
   }
@@ -319,7 +331,7 @@ class UpdateProvider extends ChangeNotifier {
         await _clearRejected();
       }
       await downloader.download(
-        urls: info.packageUrls(info.filename(platform)!),
+        urls: info.packageUrls(platform),
         file: file,
         total: total,
         cancel: token,
@@ -437,7 +449,7 @@ class UpdateProvider extends ChangeNotifier {
     openFailed = false;
     _notify();
     try {
-      if (UpdateManifest.compareVersions(info.version, currentVersion) <= 0) {
+      if (info.compareTo(currentVersion, currentBuild) <= 0) {
         phase = UpdatePhase.idle;
         return;
       }

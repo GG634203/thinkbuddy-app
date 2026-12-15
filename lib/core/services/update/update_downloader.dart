@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+import '../../branding/app_brand.dart';
 import 'update_source.dart';
 
 class UpdateDownloader {
@@ -45,7 +47,10 @@ class UpdateDownloader {
       await for (final entry in dir.list(followLinks: false)) {
         if (entry is! File) continue;
         final name = p.basename(entry.path);
-        if (!(name.startsWith('Kelivo_') || name.startsWith('Kelivo-'))) {
+        if (!(name.startsWith('Kelivo_') ||
+            name.startsWith('Kelivo-') ||
+            // Matches `thinkbuddy.apk` and its `.part` / `.failed` leftovers.
+            name.startsWith(AppBrand.androidPackageFileName))) {
           continue;
         }
         if (keepPath != null &&

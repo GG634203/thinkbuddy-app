@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../branding/app_brand.dart';
 import 'update_manifest.dart';
 
 /// Follow release-CDN redirects explicitly so every hop stays on HTTPS.
@@ -84,18 +85,21 @@ class UpdateSource {
   Future<UpdateManifest?> check(
     UpdatePlatform platform,
     String currentVersion, {
+    int currentBuild = 0,
     String? country,
   }) async {
     const local = String.fromEnvironment('KELIVO_UPDATE_MANIFEST_FILE');
     final json = kDebugMode && local.isNotEmpty
         ? jsonDecode(await File(local).readAsString()) as Map<String, dynamic>
         : await _json(
-            Uri.https('kelivo.psycheas.top', '/release.json', {
-              'kelivo': DateTime.now().millisecondsSinceEpoch.toString(),
-            }),
+            AppBrand.updateManifest.replace(
+              queryParameters: {
+                't': DateTime.now().millisecondsSinceEpoch.toString(),
+              },
+            ),
           );
     final manifest = UpdateManifest.fromJson(json);
-    if (UpdateManifest.compareVersions(manifest.version, currentVersion) <= 0) {
+    if (manifest.compareTo(currentVersion, currentBuild) <= 0) {
       return null;
     }
     if (platform.target == UpdateTarget.appStore) {

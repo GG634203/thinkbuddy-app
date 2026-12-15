@@ -32,7 +32,7 @@ final manifestJson = {
   },
 };
 final release = UpdateManifest.fromJson(manifestJson);
-final urls = release.packageUrls('Kelivo_macos_1.3.7+89.dmg');
+final urls = release.packageUrls(const UpdatePlatform(UpdateTarget.macos));
 
 class _Adapter implements HttpClientAdapter {
   _Adapter(this.respond);
@@ -110,13 +110,14 @@ UpdateProvider _macUpdate(
   detectPlatform: () async => const UpdatePlatform(UpdateTarget.macos),
 );
 
-void version(String value) => PackageInfo.setMockInitialValues(
-  appName: 'Kelivo',
-  packageName: 'kelivo',
-  version: value,
-  buildNumber: '88',
-  buildSignature: '',
-);
+void version(String value, {String build = '88'}) =>
+    PackageInfo.setMockInitialValues(
+      appName: 'ThinkBuddy',
+      packageName: 'com.psyche.kelivo',
+      version: value,
+      buildNumber: build,
+      buildSignature: '',
+    );
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
@@ -147,6 +148,24 @@ void main() {
     },
   );
   test(
+    'a rebuilt package of the installed version is still an update',
+    () async {
+      final source = UpdateSource(
+        _network(_Adapter((_) => body(jsonEncode(manifestJson)))),
+      );
+      const platform = UpdatePlatform(UpdateTarget.macos);
+      expect(await source.check(platform, '1.3.7', currentBuild: 89), isNull);
+      expect(
+        (await source.check(platform, '1.3.7', currentBuild: 88))!.id,
+        '1.3.7+89',
+      );
+      expect(
+        await source.check(platform, '1.3.6', currentBuild: 89),
+        isNotNull,
+      );
+    },
+  );
+  test(
     'selects native assets, desktop renderer, CPU, and external destinations',
     () {
       expect(
@@ -165,12 +184,22 @@ void main() {
         ),
         'Kelivo_windows_1.3.7+89-NoImpeller.zip',
       );
-      for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64']) {
-        expect(
-          release.filename(UpdatePlatform(UpdateTarget.android, arch: abi)),
-          'Kelivo_android_1.3.7+89_$abi.apk',
-        );
-      }
+      // Android always downloads one fixed file name published by the website,
+      // so the ABI no longer takes part in the package name.
+      expect(
+        release.filename(const UpdatePlatform(UpdateTarget.android)),
+        'thinkbuddy.apk',
+      );
+      expect(
+        release
+            .packageUrls(
+              const UpdatePlatform(UpdateTarget.android, arch: 'arm64-v8a'),
+            )
+            .single
+            .pathSegments
+            .last,
+        'thinkbuddy.apk',
+      );
       for (final arch in ['x86_64', 'aarch64']) {
         expect(
           release.filename(
@@ -214,7 +243,7 @@ void main() {
       store = '1.3.7';
       expect((await source.check(platform, '1.3.5'))!.version, store);
       final count = adapter.requests.length;
-      expect(await source.check(platform, '1.3.7'), isNull);
+      expect(await source.check(platform, '1.3.7', currentBuild: 89), isNull);
       expect(adapter.requests.length, count + 1);
     },
   );
@@ -350,7 +379,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       version('1.3.6');
       final a = _Adapter(
-        (o) => o.uri.path == '/release.json'
+        (o) => o.uri.path.endsWith('/release.json')
             ? body(jsonEncode(manifestJson))
             : o.method == 'HEAD'
             ? body('', 200, {
@@ -403,7 +432,8 @@ void main() {
       expect(quits, 1);
       expect(installer.handedOff, true);
       second.dispose();
-      version('1.3.7');
+      // The installed package now reports the release's own build number.
+      version('1.3.7', build: '89');
       final updated = provider();
       await updated.initialize();
       expect(updated.installed!.version, '1.3.7');
@@ -427,7 +457,7 @@ void main() {
       final started = Completer<void>(), finish = Completer<void>();
       var first = true;
       final a = _Adapter((o) async {
-        if (o.uri.path == '/release.json') {
+        if (o.uri.path.endsWith('/release.json')) {
           return body(jsonEncode(manifestJson));
         }
         if (o.method == 'HEAD') {
@@ -470,7 +500,7 @@ void main() {
       var available = false;
       final http = _network(
         _Adapter(
-          (o) => o.uri.path == '/release.json'
+          (o) => o.uri.path.endsWith('/release.json')
               ? body(jsonEncode(manifestJson))
               : available
               ? body('', 200, {
@@ -501,7 +531,7 @@ void main() {
       version('1.3.6');
       final http = _network(
         _Adapter(
-          (o) => o.uri.path == '/release.json'
+          (o) => o.uri.path.endsWith('/release.json')
               ? body(jsonEncode(manifestJson))
               : o.method == 'HEAD'
               ? body('', 200, {
@@ -551,7 +581,7 @@ void main() {
       final ranges = <String?>[];
       final http = _network(
         _Adapter((o) {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {
@@ -592,7 +622,7 @@ void main() {
       var calls = 0, bytes = 0;
       final http = _network(
         _Adapter((o) async {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             calls++;
             if (calls == 2) {
               entered.complete();
@@ -602,7 +632,7 @@ void main() {
               jsonEncode(
                 calls == 1
                     ? manifestJson
-                    : {...manifestJson, 'version': '1.3.6'},
+                    : {...manifestJson, 'version': '1.3.6', 'build': 88},
               ),
             );
           }
@@ -651,7 +681,7 @@ void main() {
       final http = _network(
         _Adapter((o) {
           if (offline) throw const SocketException('Offline');
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {
@@ -688,7 +718,7 @@ void main() {
       var gets = 0;
       final http = _network(
         _Adapter((o) {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {
@@ -730,7 +760,7 @@ void main() {
       final entered = Completer<void>(), wait = Completer<void>();
       final http = _network(
         _Adapter((o) async {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {
@@ -769,7 +799,7 @@ void main() {
       var size = 6;
       final http = _network(
         _Adapter((o) {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {
@@ -829,7 +859,7 @@ void main() {
       var gets = 0;
       final http = _network(
         _Adapter((o) {
-          if (o.uri.path == '/release.json') {
+          if (o.uri.path.endsWith('/release.json')) {
             return body(jsonEncode(manifestJson));
           }
           if (o.method == 'HEAD') {

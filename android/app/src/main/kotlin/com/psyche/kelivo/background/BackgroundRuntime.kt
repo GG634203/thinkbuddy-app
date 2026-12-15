@@ -43,7 +43,7 @@ data class BackgroundTask(
         fun fromMap(map: Map<*, *>): BackgroundTask = BackgroundTask(
             map["id"] as? String ?: "",
             map["conversationId"] as? String ?: "",
-            map["title"] as? String ?: "Kelivo",
+            map["title"] as? String ?: "ThinkBuddy",
             map["detail"] as? String ?: "",
             (map["startedAt"] as? Number)?.toLong() ?: System.currentTimeMillis(),
             (map["tokens"] as? Number)?.toInt() ?: 0,
@@ -79,7 +79,7 @@ class BackgroundRuntime(private val context: Context) {
     var service: GenerationForegroundService? = null
         private set
     /** Phone control gestures are real touches: a capsule above the target app
-     * would receive them and reopen Kelivo. Cleared when the tasks end. */
+     * would receive them and reopen ThinkBuddy. Cleared when the tasks end. */
     var phoneControlActive = false
         private set
     private val overlay by lazy { BackgroundOverlay(context, this, prefs) }
@@ -261,7 +261,7 @@ class BackgroundRuntime(private val context: Context) {
     fun buildNotification(): Notification {
         ensureChannel()
         val task = tasks.firstOrNull()
-        val title = if (tasks.size > 1) "${tasks.size} ${label("tasks", "Tasks")}" else task?.title ?: "Kelivo"
+        val title = if (tasks.size > 1) "${tasks.size} ${label("tasks", "Tasks")}" else task?.title ?: context.getString(R.string.app_name)
         val content = task?.detail ?: label("working", "Working")
         val open = PendingIntent.getActivity(context, 7, openIntent(task?.conversationId ?: ""),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

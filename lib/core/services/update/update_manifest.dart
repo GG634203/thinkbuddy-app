@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../../branding/app_brand.dart';
+
 enum UpdateTarget {
   macos,
   windowsSetup,
@@ -132,6 +134,22 @@ class UpdateManifest {
   final DateTime date;
   final Map<String, List<UpdateNoteSection>> notes;
 
+  /// Full release identity, e.g. `1.4.0+90`.
+  ///
+  /// Used wherever a release has to be remembered across builds: a newer
+  /// `build` of the same marketing version is still a different release.
+  String get id => '$version+$build';
+
+  /// Orders releases by version first, then by build.
+  ///
+  /// Android only replaces an installed package when `versionCode` grows, so
+  /// comparing the version string alone would hide a re-released build with
+  /// fixes and make the download permanently unable to install.
+  int compareTo(String version, int build) {
+    final byVersion = compareVersions(this.version, version);
+    return byVersion != 0 ? byVersion : this.build.compareTo(build);
+  }
+
   static final _versionPattern = RegExp(r'^\d{1,8}(?:\.\d{1,8}){0,2}$');
   static int compareVersions(String first, String second) {
     List<int> parts(String version) {
@@ -182,7 +200,7 @@ class UpdateManifest {
   };
 
   String? filename(UpdatePlatform platform) {
-    final id = '$version+$build';
+    final id = this.id;
     final suffix = platform.noImpeller ? '-NoImpeller' : '';
     return switch (platform.target) {
       UpdateTarget.macos => 'Kelivo_macos_$id$suffix.dmg',
@@ -190,19 +208,31 @@ class UpdateManifest {
       UpdateTarget.windowsPortable => 'Kelivo_windows_$id$suffix.zip',
       UpdateTarget.linuxAppImage =>
         'Kelivo-$id$suffix-${platform.arch}.AppImage',
-      UpdateTarget.android => 'Kelivo_android_${id}_${platform.arch}.apk',
+      // One fixed name for every release: the website overwrites this file.
+      UpdateTarget.android => AppBrand.androidPackageFileName,
       UpdateTarget.appStore || UpdateTarget.releasePage => null,
     };
   }
 
-  Uri get releasePage =>
-      Uri.https('github.com', '/Chevey339/kelivo/releases/tag/v$version');
+  Uri get releasePage => AppBrand.downloadPage;
   static final appStore = Uri.https('apps.apple.com', '/app/id6752122930');
-  List<Uri> packageUrls(String filename) => [
-    Uri.https('kelivo.psycheas.top', '/dl/v$version/$filename'),
-    Uri.https(
-      'github.com',
-      '/Chevey339/kelivo/releases/download/v$version/$filename',
-    ),
-  ];
+
+  /// Candidate download locations for this platform, tried in order.
+  ///
+  /// Android is served from the ThinkBuddy website only; the Kelivo mirrors
+  /// carry a differently signed build that the system installer refuses.
+  List<Uri> packageUrls(UpdatePlatform platform) {
+    if (platform.target == UpdateTarget.android) {
+      return [AppBrand.androidPackage];
+    }
+    final name = filename(platform);
+    if (name == null) return const [];
+    return [
+      Uri.https('kelivo.psycheas.top', '/dl/v$version/$name'),
+      Uri.https(
+        'github.com',
+        '/Chevey339/kelivo/releases/download/v$version/$name',
+      ),
+    ];
+  }
 }

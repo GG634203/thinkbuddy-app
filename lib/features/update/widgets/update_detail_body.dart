@@ -5,6 +5,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/branding/app_brand.dart';
 import '../../../core/providers/update_provider.dart';
 import '../../../core/services/update/update_manifest.dart';
 import '../../../l10n/app_localizations.dart';
@@ -64,7 +65,7 @@ class UpdateDetailBody extends StatelessWidget {
                   child: Text(
                     whatsNew
                         ? l.appUpdateNotes(release.version)
-                        : 'Kelivo ${release.version}',
+                        : '${AppBrand.appName} ${release.version}',
                     style: TextStyle(
                       fontSize: 18,
                       height: 24 / 18,
@@ -411,11 +412,13 @@ class _UpdateActions extends StatelessWidget {
       widgets.add(
         buttons(
           [UpdateButton(l.appUpdateDone, close, primary: true)],
-          leading: UpdateButton(
-            l.appUpdateAllNotes,
-            () => u.openRelease(info: u.installed),
-            icon: LucideIcons.externalLink,
-          ),
+          leading: AppBrand.showReleaseNotesLink
+              ? UpdateButton(
+                  l.appUpdateAllNotes,
+                  () => u.openRelease(info: u.installed),
+                  icon: LucideIcons.externalLink,
+                )
+              : null,
         ),
       );
     } else {

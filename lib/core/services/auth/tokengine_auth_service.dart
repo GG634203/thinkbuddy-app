@@ -44,6 +44,17 @@ class TokengineSession extends ChangeNotifier {
   String? get accountLabel =>
       _profile?.phone ?? credentials?.email ?? credentials?.accountId;
 
+  /// Name shown for the signed-in user across the sidebar, avatar and chat.
+  ///
+  /// `/oauth/userinfo` returns the account `username`. The stored phone and
+  /// account id are fallbacks for the brief window before that call completes
+  /// and for sessions restored from older builds.
+  String? get displayName =>
+      _profile?.username ??
+      credentials?.email ??
+      _profile?.phone ??
+      credentials?.accountId;
+
   void bind(SettingsProvider settings) {
     if (identical(settings, _settings)) return;
     _settings = settings;

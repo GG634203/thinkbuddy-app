@@ -16,6 +16,15 @@ class UserProvider extends ChangeNotifier {
   String get name => _name;
   bool _hasSavedName = false;
 
+  /// Localized default name ("User"/"用户") used before sign-in and after a
+  /// sign-out that has no custom name to fall back to.
+  String? _defaultName;
+
+  /// Display name derived from the signed-in account (`/oauth/userinfo`).
+  /// Never persisted, so switching accounts on one install picks up the new
+  /// name instead of keeping the previous account's value.
+  String? _accountName;
+
   String? _avatarType; // 'emoji', 'url', 'file'
   String? _avatarValue;
   String? get avatarType => _avatarType;
@@ -54,21 +63,55 @@ class UserProvider extends ChangeNotifier {
 
   // Set localized default name if user hasn't saved a custom one
   void setDefaultNameIfUnset(String localizedDefaultName) {
-    if (_hasSavedName) return;
     final v = localizedDefaultName.trim();
     if (v.isEmpty) return;
+    _defaultName = v;
+    if (_hasSavedName || _accountName != null) return;
     if (_name != v) {
       _name = v;
       notifyListeners();
     }
   }
 
+  /// Applies the signed-in account name while leaving a user-edited name alone.
+  ///
+  /// The value is intentionally not persisted: the next launch re-derives it
+  /// from the restored session, so signing in as a different account does not
+  /// inherit the previous account's name.
+  void setAccountName(String name) {
+    final v = name.trim();
+    if (v.isEmpty || _hasSavedName) return;
+    if (_accountName == v && _name == v) return;
+    _accountName = v;
+    if (_name != v) {
+      _name = v;
+      notifyListeners();
+    }
+  }
+
+  /// Drops the account-derived name after sign-out, keeping a custom name.
+  void clearAccountName() {
+    if (_accountName == null) return;
+    _accountName = null;
+    if (_hasSavedName) return;
+    final fallback = _defaultName ?? 'User';
+    if (_name != fallback) {
+      _name = fallback;
+      notifyListeners();
+    }
+  }
+
   Future<void> setName(String name) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty || trimmed == _name) return;
-    _name = trimmed;
-    notifyListeners();
-    await preferences.setString(_prefsUserNameKey, _name);
+    if (trimmed.isEmpty) return;
+    // An explicit edit wins over the account-derived name from now on, even
+    // when the new value happens to equal the account name.
+    _hasSavedName = true;
+    if (trimmed != _name) {
+      _name = trimmed;
+      notifyListeners();
+    }
+    await preferences.setString(_prefsUserNameKey, trimmed);
   }
 
   Future<void> setAvatarEmoji(String emoji) async {
