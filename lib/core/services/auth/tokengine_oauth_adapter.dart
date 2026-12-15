@@ -307,16 +307,51 @@ class TokengineOAuthAdapter extends ProviderOAuthAdapter {
       tokengineUserInfoUrl,
       headers: {'Authorization': 'Bearer ${credentials.accessToken}'},
     );
-    if (!result.ok) throw _failure(result, credentials);
+    if (!result.ok) {
+      // 状态码而已，不带任何凭据。用户名不显示时，这一行用来区分
+      // "userinfo 请求失败（多半是 accessToken 过期）" 和 "请求成功但字段为空"。
+      debugPrint('[ThinkBuddy] userinfo failed status=${result.status}');
+      throw _failure(result, credentials);
+    }
+    // 网关可能把用户对象平铺在根上，也可能包一层 `data`（同一个后端的不同
+    // 版本都这么干过）；两种都认，否则 /oauth/userinfo 成功也读不出用户名。
     final data = result.data;
-    final user = oauthMap(data['user']);
+    final nested = data['data'];
+    final body = nested is Map ? oauthMap(nested) : data;
+    final user = oauthMap(body['user']).isNotEmpty
+        ? oauthMap(body['user'])
+        : oauthMap(data['user']);
+
+    String? pick(List<Object?> candidates) {
+      for (final value in candidates) {
+        final text = oauthString(value);
+        if (text != null) return text;
+      }
+      return null;
+    }
+
+    final username = pick([
+      body['username'],
+      user['username'],
+      body['display_name'],
+      user['display_name'],
+      body['nickname'],
+      user['nickname'],
+      body['name'],
+      user['name'],
+    ]);
+    if (username == null) {
+      // 只打字段名，不打值：用来确认接口到底返回了哪些键。
+      debugPrint(
+        '[ThinkBuddy] userinfo has no username, keys=${body.keys.toList()}',
+      );
+    }
     return TokengineProfile(
-      username: oauthString(data['username']) ?? oauthString(user['username']),
-      phone: oauthString(data['phone']) ?? oauthString(user['phone']),
-      balance: oauthNumber(data['balance']) ?? oauthNumber(user['balance']),
-      plan: oauthString(data['plan']) ?? oauthString(user['plan']),
-      relayToken:
-          oauthString(data['ai_token']) ?? oauthString(user['ai_token']),
+      username: username,
+      phone: pick([body['phone'], user['phone']]),
+      balance: oauthNumber(body['balance']) ?? oauthNumber(user['balance']),
+      plan: pick([body['plan'], user['plan']]),
+      relayToken: pick([body['ai_token'], user['ai_token']]),
     );
   }
 

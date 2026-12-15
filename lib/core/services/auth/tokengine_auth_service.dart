@@ -221,8 +221,17 @@ class TokengineSession extends ChangeNotifier {
           .profile(OAuthWire(client), saved)
           .timeout(const Duration(seconds: 15));
       if (credentials?.sessionId == saved.sessionId) _profile = profile;
-    } catch (_) {
-      // Balance is advisory; the sign-in state does not depend on it.
+      // 布尔而不是值：账号名不显示时，看这一行就知道是"接口没给 username"
+      // 还是"请求根本没成功"（上一行 userinfo failed）。
+      debugPrint(
+        '[ThinkBuddy] userinfo ok: username=${profile.username != null} '
+        'phone=${profile.phone != null} relay=${profile.relayToken != null}',
+      );
+    } catch (error) {
+      // Balance is advisory; the sign-in state does not depend on it. But this
+      // used to be silent, which made "为什么看不到用户名" impossible to answer
+      // without a debugger — the name comes from the same response.
+      debugPrint('[ThinkBuddy] refreshProfile failed: $error');
     } finally {
       client.close();
       _profileLoading = false;

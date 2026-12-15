@@ -66,6 +66,13 @@ class AppBrand {
   /// Opened by the "release page" link in the update sheet.
   static final Uri downloadPage = Uri.https('thinkbuddy.hanyoai.com', '/');
 
+  /// Every user-visible "official website" entry point.
+  ///
+  /// The shell inherited the upstream project's site, GitHub repo, QQ group and
+  /// Discord invite. Those are not this product's channels, so this build
+  /// routes the single remaining website entry here and drops the rest.
+  static final Uri officialWebsite = Uri.parse('https://tokengine.hanyoai.com/');
+
   /// Baseline identity for an assistant that has no system prompt.
   ///
   /// Without it the model has no authority on who it is and reads the identity
