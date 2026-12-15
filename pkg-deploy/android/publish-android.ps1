@@ -7,9 +7,11 @@
     本地依赖只有 Git for Windows 自带的 bash / ssh / scp / sha256sum；
     release.json 在 ctl1 上用 jq 生成，本机不需要装 jq。
 .EXAMPLE
-    .\publish-android.ps1 -Version 1.4.0 -Build 90 `
-        -Apk build\app\outputs\flutter-apk\app-arm64-v8a-release.apk `
-        -Server 10.8.65.1 -SshUser ht -Pod geekai-8c7497444-rxmqf
+    # BUILD 不用传：.sh 会从 APK 里读 versionCode（1.0.0+1 读出来是 2001）
+    .\publish-android.ps1 -Version 1.4.0 `
+        -Apk D:\download\android-release\thinkbuddy.apk `
+        -NotesFile D:\download\android-release\notes.json `
+        -Server 10.8.65.1 -SshUser ht
 .EXAMPLE
     # 只做上线自检，不上传。不带 -Version 时只验固定别名和 release.json
     .\publish-android.ps1 -Check -Server 10.8.65.1 -SshUser ht
@@ -74,7 +76,8 @@ function ConvertTo-BashPath {
 # ---------------------------- 校验必填项 ----------------------------
 if (-not $Check) {
     if (-not $Version) { throw '缺少 -Version（如 1.4.0），或设置 APP_VERSION。' }
-    if (-not $Build) { throw '缺少 -Build（Android versionCode），或设置 APP_BUILD。' }
+    # -Build 不再必填：.sh 会从 APK 里读真实 versionCode（Flutter 把它算成 2000+N，
+    # 按 pubspec 手填必然对不上）。只有本机找不到 aapt2 时才需要显式传。
     if (-not $Server -or -not $SshUser) {
         throw '缺少 -Server / -SshUser，或设置 DEPLOY_HOST / DEPLOY_USER。'
     }
