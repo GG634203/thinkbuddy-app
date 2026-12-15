@@ -273,14 +273,14 @@ bash pkg-deploy/android/publish-android.sh thinkbuddy.apk
 | R1 | 先空跑自检 | `bash pkg-deploy/android/publish-android.sh --check` → 现在应报 404（目录还空着），说明域名通、路径对 |
 | R2 | 正式发布 | **有自托管 runner**：release-android 勾 `publish=true`，`publish` job 绿；**没有**：本地跑脚本带 `K8S_POD=<P6 记下的名>`，打印 `已更新: ThinkBuddyAndroid-dt1.0.0.apk + thinkbuddy.apk + release.json` |
 | R3 | 公网自检 | 打印 `公网自检通过: APK 200/206、固定别名 200、清单是 JSON`（CI 路线里是 `verify` job） |
-| R4 | 若 R3 报 `text/html` | 停手，去改 nginx 的 `location /update/` 指向 `/var/www/app/static/update`；改完只需重跑 `--check`，**不用重新上传** |
+| R4 | 若 R3 报 `text/html` 或"没有 Content-Type" | 退出码 **3** 表示文件已经进 Pod、只是自检没过（不是发布失败，别重传）：先 `--check` 复跑一次排除本机 CONNECT 代理的偶发空响应；仍报 `text/html` 就去改 nginx 的 `location /update/` 指向 `/var/www/app/static/update`，改完只需重跑 `--check` |
 | R5 | 清单缓存 | `curl -sI https://thinkbuddy.hanyoai.com/update/release.json` 建议带 `Cache-Control: no-cache`；没有就加，否则客户端可能读到旧清单 |
 
 ### 3.5 发布后验证
 
 | # | 事项 | 完成标准 |
 |---|---|---|
-| V1 | 清单内容 | 浏览器打开 `release.json`：`version=1.0.0`、`build=1`、`filename=thinkbuddy.apk`、`notes.zh`/`notes.en` 都非空 |
+| V1 | 清单内容 | 浏览器打开 `release.json`：`version=1.0.0`、`build=2001`（Flutter 把 pubspec 的 `+1` 算成 `2000+1`）、`filename=thinkbuddy.apk`、`notes.zh`/`notes.en` 都非空 |
 | V2 | 别名指向 | `curl -sIL https://thinkbuddy.hanyoai.com/update/thinkbuddy.apk` → 200，`Content-Length` 等于本地文件字节数 |
 | V3 | 断点续传 | `curl -s -o /dev/null -w '%{http_code}' -r 0-1023 <别名>` → `206` |
 | V4 | 归档包可下 | `ThinkBuddyAndroid-dt1.0.0.apk` 返回 200（这是给人下载/回滚用的） |

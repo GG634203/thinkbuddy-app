@@ -53,7 +53,12 @@ cleanup() {
   local result=$?
   trap - EXIT
   if [[ -n $DEPLOY_REMOTE_DIR ]]; then
-    if ((result == 0)); then
+    # 3 = 文件已经进了 Pod，只是公网自检没过。暂存区照样可以清掉，
+    # 重试只需要跑 --check，不用再传 108MB。
+    if ((result == 0 || result == 3)); then
+      if ((result == 3)); then
+        printf '发布已完成，仅公网自检未通过；暂存目录照常清理。\n' >&2
+      fi
       ssh "${DEPLOY_SSH_OPTS[@]}" -p "$DEPLOY_SSH_PORT" "$DEPLOY_SSH_TARGET" \
         "rm -rf -- '$DEPLOY_REMOTE_DIR'" || warn "ctl1 暂存目录未能清理: $DEPLOY_REMOTE_DIR"
     else
@@ -324,17 +329,30 @@ remote_mode() {
 header_of() {
   # curl 连不上时退出码非 0，而 set -o pipefail 会让后面的 awk/tr 也"失败"，
   # 进而被 set -e 直接踢出去。这里先收进变量再输出，避免污染自检流程。
-  local out=''
-  out=$(curl -sSIL --max-time 20 "$@" 2>/dev/null) || return 0
-  printf '%s\n' "$out" | tr -d '\r'
+  #
+  # 重试 3 次：这台机器走 CONNECT 代理，偶尔一次 HEAD 会空手而归，
+  # 只试一次就会误报"没有 Content-Type"（真发生过 —— 发布其实已经成功了）。
+  local out='' i
+  for i in 1 2 3; do
+    out=$(curl -sSIL --max-time 20 "$@" 2>/dev/null) || out=''
+    if [[ -n $out ]]; then
+      printf '%s\n' "$out" | tr -d '\r'
+      return 0
+    fi
+    if (( i < 3 )); then sleep 1; fi
+  done
+  return 0
 }
 
 # curl 即使连接失败也会输出 -w 里的 000，所以不能再 `|| echo 000`（会拼成 000000）。
 code_of() {
-  local out=''
-  out=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" 2>/dev/null) || true
-  [[ $out =~ ^[0-9]{3}$ ]] || out=000
-  printf '%s' "$out"
+  local out='' i
+  for i in 1 2 3; do
+    out=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$@" 2>/dev/null) || true
+    [[ $out =~ ^[0-9]{3}$ && $out != 000 ]] && { printf '%s' "$out"; return 0; }
+    if (( i < 3 )); then sleep 1; fi
+  done
+  printf '%s' "${out:-000}"
 }
 
 check_public() {
@@ -378,20 +396,24 @@ check_public() {
   esac
   # 只有真的拿到 200 才需要看 body，否则只是重复报同一件事。
   if [[ $jcode == 200 ]]; then
-    local body
-    body=$(curl -sS --max-time 20 "$json_url" 2>/dev/null || true)
+    local body='' i
+    for i in 1 2 3; do
+      body=$(curl -sS --max-time 20 "$json_url" 2>/dev/null) || body=''
+      [[ $body == \{* ]] && break
+      if (( i < 3 )); then sleep 1; fi
+    done
     [[ $body == \{* ]] || { echo "✗ $json_url 返回的不是 JSON 对象" >&2; problems=1; }
   fi
 
   if ((problems)); then
     cat >&2 <<EOF
 
-公网自检未通过 —— 文件已经在 Pod 里，但客户端拿不到。
-先确认 nginx 的 /update/ 指向 /var/www/app/static/update。
-改完 nginx 不必重新上传，只跑自检:
+公网自检未通过 —— 注意：文件已经进 Pod 了，只是自检没通过，不是发布失败。
+先确认 nginx 的 /update/ 指向 /var/www/app/static/update，或本机代理是否在捣乱。
+改完不必重新上传，只跑自检:
   VERSION=${VERSION:-<版本号>} bash $0 --check
 EOF
-    return 1
+    return 3
   fi
   echo '公网自检通过: APK 200/206、固定别名 200、清单是 JSON'
 }

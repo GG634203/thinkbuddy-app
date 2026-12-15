@@ -133,6 +133,13 @@ try {
         & $bashExe $bashScript $bashApk
     }
     if ($LASTEXITCODE -ne 0) {
+        # 3 = 发布已完成、只是公网自检没过。别报成"发布失败"，那会让人以为
+        # 还得重传 108MB —— 实际只需要修 nginx/代理后跑 --check。
+        if ($LASTEXITCODE -eq 3) {
+            Write-Warning '文件已发布到 Pod，只有公网自检没通过。修好后只跑自检即可（不用重新上传）：'
+            Write-Host "  .\publish-android.ps1 -Check -Version $Version -Server $Server -SshUser $SshUser"
+            exit 3
+        }
         throw "发布失败，退出码 $LASTEXITCODE。"
     }
 }
