@@ -231,8 +231,11 @@ remote_mode() {
   need jq
 
   cd "$stage"
-  [[ -f $META_NAME && -f "$APK_NAME" ]] || fail "暂存区缺少 $META_NAME 或 APK"
+  [[ -f $META_NAME ]] || fail "暂存区缺少 $META_NAME"
   # 值已在本地用正则校验过，这里直接 source。
+  # 注意：APK_NAME/SIZE/SHA256 全都来自 meta.env，source 之前一个字都不能引用。
+  # 老写法 `[[ -f $META_NAME && -f "$APK_NAME" ]]` 一直没炸，只是因为 meta.env
+  # 压根没传上来、左边为假短路了；scp 修好之后立刻暴露成 unbound variable。
   set -a
   # shellcheck disable=SC1090
   . "./$META_NAME"
