@@ -15,8 +15,8 @@
 # 依赖：本地只需要 bash + ssh + scp + sha256sum（Git for Windows 自带）；
 #       jq 只在 ctl1 上用，和你现有 PC 流程一致。
 #
-# 本地用法:
-#   VERSION=1.4.0 BUILD=90 DEPLOY_HOST=10.8.65.1 DEPLOY_USER=ht K8S_POD=geekai-xxx \
+# 本地用法（BUILD 会自动从 APK 读，不用手填）:
+#   VERSION=1.4.0 DEPLOY_HOST=10.8.65.1 DEPLOY_USER=ht K8S_POD=geekai-xxx \
 #   bash pkg-deploy/android/publish-android.sh build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 #
 # 只做上线自检（不发布）:
@@ -47,13 +47,18 @@ temp_root() {
 usage() {
   cat >&2 <<'EOF'
 用法:
-  VERSION=<x.y.z> BUILD=<versionCode> DEPLOY_HOST=<ctl1> DEPLOY_USER=<用户> \
+  VERSION=<x.y.z> DEPLOY_HOST=<ctl1> DEPLOY_USER=<用户> \
   bash publish-android.sh <本地 APK>
 
 必需:
   VERSION    营销版本号，如 1.4.0 → 文件名 ThinkBuddyAndroid-dt1.4.0.apk
-  BUILD      Android versionCode，正整数，必须严格递增
   DEPLOY_HOST / DEPLOY_USER
+
+BUILD（建议不填）:
+  Android versionCode，正整数，必须严格递增。缺省从 APK 里读。
+  客户端比较的就是这个数：Flutter 会把它算成 2000+N（pubspec 的 +N 再加 2000），
+  按 pubspec 手填必然对不上；CI 的 release.json 也是从 APK 读的，两边必须同源。
+  只有在读不出（机器上没有 aapt2）时才需要显式指定。
 
 可选:
   BASE_URL        默认 https://thinkbuddy.hanyoai.com/update
@@ -88,6 +93,30 @@ apk_guard() {
   # 站点把缺失文件兜底成首页时，下载下来的是 HTML。PK 是 zip（APK）的魔数。
   [[ $(head -c 2 -- "$apk") == 'PK' ]] \
     || fail "不是有效 APK（前两字节不是 PK）。若这是从网站下载的，说明站点把 404 兜底成了页面: $apk"
+}
+
+# versionCode 从包里读，不要手填。客户端 package_info 的 buildNumber 就是 versionCode，
+# 而 Flutter 会把 pubspec 的 +N 偏移成 2000+N（实测 1.3.7+89 → 2089），
+# 人肉按 pubspec 填 BUILD 必然和实际值对不上，更新提示就会永远出不来。
+apk_version_code() {
+  local apk=$1 sdk aapt2 line code win_sdk=''
+  if [[ -n ${LOCALAPPDATA:-} ]]; then
+    win_sdk="${LOCALAPPDATA//\\//}/Android/Sdk"   # Git Bash 里是 C:\... 形式
+  fi
+  for sdk in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" "$win_sdk" \
+             "$HOME/Android/Sdk" /usr/local/lib/android/sdk; do
+    [[ -n $sdk && -d $sdk/build-tools ]] || continue
+    # Windows 的 build-tools 里叫 aapt2.exe，Linux 上叫 aapt2。
+    aapt2=$(find "$sdk/build-tools" \( -name aapt2 -o -name aapt2.exe \) -type f 2>/dev/null \
+            | sort -V | tail -1 || true)
+    [[ -n $aapt2 ]] || continue
+    line=$("$aapt2" dump badging "$apk" 2>/dev/null | head -1 || true)
+    # 不能写成 .*versionCode='：行尾还有 platformBuildVersionCode，会取到那个 36。
+    code=$(printf '%s\n' "$line" \
+           | grep -oE "[^a-zA-Z]versionCode='[0-9]+'" | head -1 | grep -oE '[0-9]+' || true)
+    if [[ ${code:-} =~ ^[1-9][0-9]{0,9}$ ]]; then printf '%s' "$code"; return 0; fi
+  done
+  return 1
 }
 
 notes_guard() {
@@ -352,11 +381,20 @@ main() {
   local apk=$1
 
   : "${VERSION:?缺少 VERSION（如 1.4.0）}"
-  : "${BUILD:?缺少 BUILD（Android versionCode，如 90）}"
   : "${DEPLOY_HOST:?缺少 DEPLOY_HOST}"
   : "${DEPLOY_USER:?缺少 DEPLOY_USER}"
   validate_version "$VERSION"
-  validate_build "$BUILD"
+
+  # build 以 APK 的 versionCode 为准，和 CI 的 release.json 同源。
+  # 手填会和 Flutter 的 2000+N 偏移对不上，客户端就再也推不动更新。
+  if [[ -n ${BUILD:-} ]]; then
+    validate_build "$BUILD"
+  else
+    BUILD=$(apk_version_code "$apk") \
+      || fail "读不出 APK 的 versionCode（没找到 aapt2？可显式传 BUILD=<versionCode>）"
+    validate_build "$BUILD"
+    echo "BUILD 未指定，取自 APK: versionCode=$BUILD"
+  fi
   [[ $DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || fail "DEPLOY_HOST 不合法: $DEPLOY_HOST"
   [[ $DEPLOY_USER =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || fail "DEPLOY_USER 不合法: $DEPLOY_USER"
 

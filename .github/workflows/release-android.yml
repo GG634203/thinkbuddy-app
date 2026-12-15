@@ -85,8 +85,8 @@ jobs:
           set -euo pipefail
           raw=$(awk '/^version:/{print $2}' pubspec.yaml | tr -d '\r')
           version=${raw%%+*}
-          build=${raw#*+}
-          if [ "$version" = "$raw" ] || [ -z "$build" ]; then
+          pub_build=${raw#*+}
+          if [ "$version" = "$raw" ] || [ -z "$pub_build" ]; then
             echo "::error::pubspec.yaml 的 version 必须是 x.y.z+N 形式，当前: $raw"; exit 1
           fi
 
@@ -94,13 +94,44 @@ jobs:
           # 客户端解析不了的值在这里就拦住，别等用户更新失败才发现。
           [[ $version =~ ^[0-9]{1,8}(\.[0-9]{1,8}){1,2}$ ]] \
             || { echo "::error::版本号不合规（需 x.y.z，至少两段数字）: $version"; exit 1; }
-          [[ $build =~ ^[1-9][0-9]{0,9}$ ]] \
-            || { echo "::error::构建号必须是正整数: $build"; exit 1; }
+          [[ $pub_build =~ ^[1-9][0-9]{0,9}$ ]] \
+            || { echo "::error::构建号必须是正整数: $pub_build"; exit 1; }
 
           apk=dist/thinkbuddy.apk
           [ -f "$apk" ] || { echo "::error::artifact 里没有 thinkbuddy.apk"; ls -la dist; exit 1; }
           # 站点把 404 兜底成 HTML 时，拿到的就是 html。PK 是 zip/APK 的魔数。
           [ "$(head -c 2 "$apk")" = "PK" ] || { echo "::error::dist/thinkbuddy.apk 不是有效 APK"; exit 1; }
+
+          # build 一律以 APK 的 versionCode 为准，不从 pubspec 的 +N 取。
+          # 客户端拿 package_info 的 buildNumber（就是 versionCode）和清单里的 build
+          # 比较（update_provider.dart:103 → update_manifest.dart:150），两边必须是
+          # 同一个量纲，否则「同版本号热修」会被判成"线上更旧"而永不提示。
+          # Flutter 3.50.1 把 pubspec 的 +N 偏移成 2000+N（实测 1.3.7+89 → 2089），
+          # 这里顺手校验偏移没变：变了就红，别让错配的清单发出去。
+          sdk_root=''
+          for cand in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" \
+                      /usr/local/lib/android/sdk "$HOME/Android/Sdk"; do
+            if [ -n "$cand" ] && [ -d "$cand/build-tools" ]; then sdk_root=$cand; break; fi
+          done
+          [ -n "$sdk_root" ] || { echo "::error::找不到 Android SDK，无法读取 APK 的 versionCode"; exit 1; }
+          aapt2=$(find "$sdk_root/build-tools" -name aapt2 -type f 2>/dev/null | sort -V | tail -1 || true)
+          [ -n "$aapt2" ] || { echo "::error::找不到 aapt2（$sdk_root/build-tools）"; exit 1; }
+
+          # 不能用 .*versionCode=' 这种贪婪匹配：后面还有 platformBuildVersionCode，
+          # 会取到那个 36。用 [^a-zA-Z] 把 platformBuild 前缀排除掉。
+          badging=$("$aapt2" dump badging "$apk" 2>/dev/null | head -1 || true)
+          build=$(printf '%s\n' "$badging" \
+                  | grep -oE "[^a-zA-Z]versionCode='[0-9]+'" | head -1 | grep -oE '[0-9]+' || true)
+          [[ ${build:-} =~ ^[1-9][0-9]{0,9}$ ]] \
+            || { echo "::error::没能从 APK 读出 versionCode"; printf '%s\n' "$badging"; exit 1; }
+
+          expected=$((2000 + pub_build))
+          if [ "$build" != "$expected" ]; then
+            echo "::error::APK versionCode=$build，但 pubspec 的 +$pub_build 按 2000+N 应得 $expected。"
+            echo "::error::Flutter 的 versionCode 偏移规则可能变了，先核实再发版，别把错配的清单推上线。"
+            exit 1
+          fi
+          echo "pubspec +$pub_build → APK versionCode $build（2000+N）"
 
           size=$(wc -c < "$apk")
           sha=$(sha256sum "$apk" | awk '{print $1}')

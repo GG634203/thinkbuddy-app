@@ -87,13 +87,18 @@
 
 | 要改的地方 | 规则 |
 |---|---|
-| `pubspec.yaml:19` `version:` | `主.次.修+构建号`，如 `1.0.0+1` → `1.0.1+2` |
-| 发布命令 `VERSION=` / `BUILD=` | 必须与 pubspec **逐字一致**，否则客户端会看到"清单说 1.0.1、包里是 1.0.0"进而无限提示更新 |
+| `pubspec.yaml:19` `version:` | `主.次.修+构建号`，如 `1.0.0+1` → `1.0.1+2`。构建号按 1、2、3 往上数 |
+| 发布命令 `VERSION=` | 与 pubspec 的营销版本一致；`BUILD=` **不用传**（见下） |
 | 下载页文案 / `notes.json` | 展示用，跟着写 |
 
-- **构建号（`+N` / versionCode）必须严格递增**。Android 只允许 versionCode 更大的包覆盖安装，
+- **构建号（`+N`）必须严格递增**。Android 只允许 versionCode 更大的包覆盖安装，
   客户端也只有在 `build` 变大时才认为可装（`update_manifest.dart:143-151` 的注释写明了这点）。
-- 只改营销版本、不改 build → 用户能看到"有新版本"但装不上 → 这是最难查的一类工单。
+- **但清单里的 `build` 是 `2000+N`，不是 `+N`**：Flutter 3.50.1 产出 APK 时会把 `+N`
+  偏移成 `2000+N`（实测 `1.0.0+1` → `2001`，`1.3.7+89` → `2089`）。客户端拿
+  `package_info` 的 `buildNumber`（就是 versionCode）和清单的 `build` 比，两边必须是同一个数。
+  所以 CI 和本地脚本都**直接从 APK 读**，不要按 pubspec 手填 —— 一旦不同源，
+  「同版本号热修」会被判成"线上更旧"，更新提示永远不出现。
+- 只改营销版本、不改 `+N` → 用户能看到"有新版本"但装不上 → 这是最难查的一类工单。
 
 ### 阶段 B：配置检查（1 分钟，别跳）
 
@@ -117,7 +122,8 @@ Actions → release-android → Run workflow
 
 它对发布多做了四件事，都是本地脚本没有的：
 
-1. 从 `pubspec.yaml` 读版本，按客户端同一条正则校验（`x.y.z` + 正整数构建号）
+1. 从 `pubspec.yaml` 读营销版本并校验；`build` 则从 APK 的 `versionCode` 读，
+   并校验它等于 `2000 + pubspec 的 +N`（Flutter 的偏移规则一变就红，不让错配的清单上线）
 2. 拉线上 `release.json` 比对，**新版本不大于线上就直接红**（防止发一个客户端不认的版本）
 3. 用 jq 生成与本地脚本字段完全一致的 `release.json`，并用客户端那套约束回验
 4. 把版本 / 大小 / SHA-256 / 证书指纹写进 run 摘要，直接可复制到下载页
@@ -168,14 +174,18 @@ Actions → release-android → Run workflow → publish 勾上 → Run
 ```bash
 # 1) 从 run 页面下载 Artifacts 里的 android-release，解出 thinkbuddy.apk / release.json / notes.json
 # 2) 在能连 ctl1 的机器上：
-VERSION=1.1.0 BUILD=11 \
+VERSION=1.1.0 \
 DEPLOY_HOST=<ctl1> DEPLOY_USER=ht \
 NOTES_FILE=notes.json \
 K8S_POD=<geekai-api pod 名> \
 bash pkg-deploy/android/publish-android.sh thinkbuddy.apk
 ```
 
-> VERSION / BUILD 必须和 `pubspec.yaml` 一致；`release.json` 由脚本在 ctl1 上重新生成，
+> VERSION 与 pubspec 的营销版本一致即可，**BUILD 不用传** —— 脚本会从 APK 里读
+> versionCode（`1.0.0+1` 读出来是 `2001`），和 CI 生成的 `release.json` 同源。
+> 万一机器上没有 aapt2，才需要显式补 `BUILD=<versionCode>`。
+>
+> `release.json` 由脚本在 ctl1 上重新生成，
 > CI 那份用于让你先核对内容，不要手工覆盖线上文件。
 
 脚本做的事，以及为什么这个顺序不能改：
