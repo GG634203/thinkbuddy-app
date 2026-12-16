@@ -1,0 +1,8 @@
+{
+  "type": "start_turn",
+  "protocol_version": "2.0",
+  "content": "帮我看一下桌面上的 error.log 最后 20 行",
+  "session_id": null,
+  "client_submission_id": "9f1c0a7e-3b2d-4c58-9a11-6d0e5b7c2f04",
+  "capability": "chat"
+}

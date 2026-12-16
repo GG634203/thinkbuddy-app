@@ -17156,6 +17156,1078 @@ class UsageDayRowsCompanion extends UpdateCompanion<UsageDayRow> {
   }
 }
 
+class $RemotePairedDesktopRowsTable extends RemotePairedDesktopRows
+    with TableInfo<$RemotePairedDesktopRowsTable, RemotePairedDesktopRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemotePairedDesktopRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _platformMeta = const VerificationMeta(
+    'platform',
+  );
+  @override
+  late final GeneratedColumn<String> platform = GeneratedColumn<String>(
+    'platform',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> pairedAt =
+      GeneratedColumn<int>(
+        'paired_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>(
+        $RemotePairedDesktopRowsTable.$converterpairedAt,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [deviceId, name, platform, pairedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'remote_paired_desktop_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RemotePairedDesktopRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('platform')) {
+      context.handle(
+        _platformMeta,
+        platform.isAcceptableOrUnknown(data['platform']!, _platformMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {deviceId};
+  @override
+  RemotePairedDesktopRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemotePairedDesktopRow(
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      platform: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}platform'],
+      )!,
+      pairedAt: $RemotePairedDesktopRowsTable.$converterpairedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}paired_at'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $RemotePairedDesktopRowsTable createAlias(String alias) {
+    return $RemotePairedDesktopRowsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converterpairedAt =
+      const MicrosecondDateTimeConverter();
+}
+
+class RemotePairedDesktopRow extends DataClass
+    implements Insertable<RemotePairedDesktopRow> {
+  /// The *desktop's* relay device id — the same value `/ws/phone?d=` carries.
+  final String deviceId;
+
+  /// Human label shown on the devices page (`phone_label` is ours, this is
+  /// the computer's).
+  final String name;
+
+  /// `windows` / `macos` / `linux`, as reported by `/relay/pairing/verify`.
+  final String platform;
+
+  /// When the pairing was first created (`created_at` from the relay).
+  final DateTime pairedAt;
+  const RemotePairedDesktopRow({
+    required this.deviceId,
+    required this.name,
+    required this.platform,
+    required this.pairedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['device_id'] = Variable<String>(deviceId);
+    map['name'] = Variable<String>(name);
+    map['platform'] = Variable<String>(platform);
+    {
+      map['paired_at'] = Variable<int>(
+        $RemotePairedDesktopRowsTable.$converterpairedAt.toSql(pairedAt),
+      );
+    }
+    return map;
+  }
+
+  RemotePairedDesktopRowsCompanion toCompanion(bool nullToAbsent) {
+    return RemotePairedDesktopRowsCompanion(
+      deviceId: Value(deviceId),
+      name: Value(name),
+      platform: Value(platform),
+      pairedAt: Value(pairedAt),
+    );
+  }
+
+  factory RemotePairedDesktopRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemotePairedDesktopRow(
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      name: serializer.fromJson<String>(json['name']),
+      platform: serializer.fromJson<String>(json['platform']),
+      pairedAt: serializer.fromJson<DateTime>(json['pairedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'deviceId': serializer.toJson<String>(deviceId),
+      'name': serializer.toJson<String>(name),
+      'platform': serializer.toJson<String>(platform),
+      'pairedAt': serializer.toJson<DateTime>(pairedAt),
+    };
+  }
+
+  RemotePairedDesktopRow copyWith({
+    String? deviceId,
+    String? name,
+    String? platform,
+    DateTime? pairedAt,
+  }) => RemotePairedDesktopRow(
+    deviceId: deviceId ?? this.deviceId,
+    name: name ?? this.name,
+    platform: platform ?? this.platform,
+    pairedAt: pairedAt ?? this.pairedAt,
+  );
+  RemotePairedDesktopRow copyWithCompanion(
+    RemotePairedDesktopRowsCompanion data,
+  ) {
+    return RemotePairedDesktopRow(
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      name: data.name.present ? data.name.value : this.name,
+      platform: data.platform.present ? data.platform.value : this.platform,
+      pairedAt: data.pairedAt.present ? data.pairedAt.value : this.pairedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemotePairedDesktopRow(')
+          ..write('deviceId: $deviceId, ')
+          ..write('name: $name, ')
+          ..write('platform: $platform, ')
+          ..write('pairedAt: $pairedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(deviceId, name, platform, pairedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemotePairedDesktopRow &&
+          other.deviceId == this.deviceId &&
+          other.name == this.name &&
+          other.platform == this.platform &&
+          other.pairedAt == this.pairedAt);
+}
+
+class RemotePairedDesktopRowsCompanion
+    extends UpdateCompanion<RemotePairedDesktopRow> {
+  final Value<String> deviceId;
+  final Value<String> name;
+  final Value<String> platform;
+  final Value<DateTime> pairedAt;
+  final Value<int> rowid;
+  const RemotePairedDesktopRowsCompanion({
+    this.deviceId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.platform = const Value.absent(),
+    this.pairedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemotePairedDesktopRowsCompanion.insert({
+    required String deviceId,
+    this.name = const Value.absent(),
+    this.platform = const Value.absent(),
+    required DateTime pairedAt,
+    this.rowid = const Value.absent(),
+  }) : deviceId = Value(deviceId),
+       pairedAt = Value(pairedAt);
+  static Insertable<RemotePairedDesktopRow> custom({
+    Expression<String>? deviceId,
+    Expression<String>? name,
+    Expression<String>? platform,
+    Expression<int>? pairedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (deviceId != null) 'device_id': deviceId,
+      if (name != null) 'name': name,
+      if (platform != null) 'platform': platform,
+      if (pairedAt != null) 'paired_at': pairedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemotePairedDesktopRowsCompanion copyWith({
+    Value<String>? deviceId,
+    Value<String>? name,
+    Value<String>? platform,
+    Value<DateTime>? pairedAt,
+    Value<int>? rowid,
+  }) {
+    return RemotePairedDesktopRowsCompanion(
+      deviceId: deviceId ?? this.deviceId,
+      name: name ?? this.name,
+      platform: platform ?? this.platform,
+      pairedAt: pairedAt ?? this.pairedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (platform.present) {
+      map['platform'] = Variable<String>(platform.value);
+    }
+    if (pairedAt.present) {
+      map['paired_at'] = Variable<int>(
+        $RemotePairedDesktopRowsTable.$converterpairedAt.toSql(pairedAt.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemotePairedDesktopRowsCompanion(')
+          ..write('deviceId: $deviceId, ')
+          ..write('name: $name, ')
+          ..write('platform: $platform, ')
+          ..write('pairedAt: $pairedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RemoteTurnCursorRowsTable extends RemoteTurnCursorRows
+    with TableInfo<$RemoteTurnCursorRowsTable, RemoteTurnCursorRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemoteTurnCursorRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _turnIdMeta = const VerificationMeta('turnId');
+  @override
+  late final GeneratedColumn<String> turnId = GeneratedColumn<String>(
+    'turn_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastSeqMeta = const VerificationMeta(
+    'lastSeq',
+  );
+  @override
+  late final GeneratedColumn<int> lastSeq = GeneratedColumn<int>(
+    'last_seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionIdMeta = const VerificationMeta(
+    'sessionId',
+  );
+  @override
+  late final GeneratedColumn<String> sessionId = GeneratedColumn<String>(
+    'session_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> updatedAt =
+      GeneratedColumn<int>(
+        'updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($RemoteTurnCursorRowsTable.$converterupdatedAt);
+  @override
+  List<GeneratedColumn> get $columns => [
+    turnId,
+    deviceId,
+    lastSeq,
+    sessionId,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'remote_turn_cursor_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RemoteTurnCursorRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('turn_id')) {
+      context.handle(
+        _turnIdMeta,
+        turnId.isAcceptableOrUnknown(data['turn_id']!, _turnIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_turnIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('last_seq')) {
+      context.handle(
+        _lastSeqMeta,
+        lastSeq.isAcceptableOrUnknown(data['last_seq']!, _lastSeqMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lastSeqMeta);
+    }
+    if (data.containsKey('session_id')) {
+      context.handle(
+        _sessionIdMeta,
+        sessionId.isAcceptableOrUnknown(data['session_id']!, _sessionIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {turnId};
+  @override
+  RemoteTurnCursorRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemoteTurnCursorRow(
+      turnId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}turn_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      lastSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_seq'],
+      )!,
+      sessionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}session_id'],
+      ),
+      updatedAt: $RemoteTurnCursorRowsTable.$converterupdatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}updated_at'],
+        )!,
+      ),
+    );
+  }
+
+  @override
+  $RemoteTurnCursorRowsTable createAlias(String alias) {
+    return $RemoteTurnCursorRowsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $converterupdatedAt =
+      const MicrosecondDateTimeConverter();
+}
+
+class RemoteTurnCursorRow extends DataClass
+    implements Insertable<RemoteTurnCursorRow> {
+  /// Desktop-generated turn id. It only exists once the first `stream_event`
+  /// arrives, which is why a brand-new turn has no cursor row yet.
+  final String turnId;
+  final String deviceId;
+
+  /// Max `seq` received for [turnId]; `0` before the first frame.
+  final int lastSeq;
+
+  /// Session the turn belongs to, so a restart can keep talking in the same
+  /// conversation instead of opening a new one.
+  final String? sessionId;
+  final DateTime updatedAt;
+  const RemoteTurnCursorRow({
+    required this.turnId,
+    required this.deviceId,
+    required this.lastSeq,
+    this.sessionId,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['turn_id'] = Variable<String>(turnId);
+    map['device_id'] = Variable<String>(deviceId);
+    map['last_seq'] = Variable<int>(lastSeq);
+    if (!nullToAbsent || sessionId != null) {
+      map['session_id'] = Variable<String>(sessionId);
+    }
+    {
+      map['updated_at'] = Variable<int>(
+        $RemoteTurnCursorRowsTable.$converterupdatedAt.toSql(updatedAt),
+      );
+    }
+    return map;
+  }
+
+  RemoteTurnCursorRowsCompanion toCompanion(bool nullToAbsent) {
+    return RemoteTurnCursorRowsCompanion(
+      turnId: Value(turnId),
+      deviceId: Value(deviceId),
+      lastSeq: Value(lastSeq),
+      sessionId: sessionId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sessionId),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory RemoteTurnCursorRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemoteTurnCursorRow(
+      turnId: serializer.fromJson<String>(json['turnId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      lastSeq: serializer.fromJson<int>(json['lastSeq']),
+      sessionId: serializer.fromJson<String?>(json['sessionId']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'turnId': serializer.toJson<String>(turnId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'lastSeq': serializer.toJson<int>(lastSeq),
+      'sessionId': serializer.toJson<String?>(sessionId),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  RemoteTurnCursorRow copyWith({
+    String? turnId,
+    String? deviceId,
+    int? lastSeq,
+    Value<String?> sessionId = const Value.absent(),
+    DateTime? updatedAt,
+  }) => RemoteTurnCursorRow(
+    turnId: turnId ?? this.turnId,
+    deviceId: deviceId ?? this.deviceId,
+    lastSeq: lastSeq ?? this.lastSeq,
+    sessionId: sessionId.present ? sessionId.value : this.sessionId,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  RemoteTurnCursorRow copyWithCompanion(RemoteTurnCursorRowsCompanion data) {
+    return RemoteTurnCursorRow(
+      turnId: data.turnId.present ? data.turnId.value : this.turnId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      lastSeq: data.lastSeq.present ? data.lastSeq.value : this.lastSeq,
+      sessionId: data.sessionId.present ? data.sessionId.value : this.sessionId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteTurnCursorRow(')
+          ..write('turnId: $turnId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('lastSeq: $lastSeq, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(turnId, deviceId, lastSeq, sessionId, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemoteTurnCursorRow &&
+          other.turnId == this.turnId &&
+          other.deviceId == this.deviceId &&
+          other.lastSeq == this.lastSeq &&
+          other.sessionId == this.sessionId &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RemoteTurnCursorRowsCompanion
+    extends UpdateCompanion<RemoteTurnCursorRow> {
+  final Value<String> turnId;
+  final Value<String> deviceId;
+  final Value<int> lastSeq;
+  final Value<String?> sessionId;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const RemoteTurnCursorRowsCompanion({
+    this.turnId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.lastSeq = const Value.absent(),
+    this.sessionId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemoteTurnCursorRowsCompanion.insert({
+    required String turnId,
+    required String deviceId,
+    required int lastSeq,
+    this.sessionId = const Value.absent(),
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : turnId = Value(turnId),
+       deviceId = Value(deviceId),
+       lastSeq = Value(lastSeq),
+       updatedAt = Value(updatedAt);
+  static Insertable<RemoteTurnCursorRow> custom({
+    Expression<String>? turnId,
+    Expression<String>? deviceId,
+    Expression<int>? lastSeq,
+    Expression<String>? sessionId,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (turnId != null) 'turn_id': turnId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (lastSeq != null) 'last_seq': lastSeq,
+      if (sessionId != null) 'session_id': sessionId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemoteTurnCursorRowsCompanion copyWith({
+    Value<String>? turnId,
+    Value<String>? deviceId,
+    Value<int>? lastSeq,
+    Value<String?>? sessionId,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return RemoteTurnCursorRowsCompanion(
+      turnId: turnId ?? this.turnId,
+      deviceId: deviceId ?? this.deviceId,
+      lastSeq: lastSeq ?? this.lastSeq,
+      sessionId: sessionId ?? this.sessionId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (turnId.present) {
+      map['turn_id'] = Variable<String>(turnId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (lastSeq.present) {
+      map['last_seq'] = Variable<int>(lastSeq.value);
+    }
+    if (sessionId.present) {
+      map['session_id'] = Variable<String>(sessionId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(
+        $RemoteTurnCursorRowsTable.$converterupdatedAt.toSql(updatedAt.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteTurnCursorRowsCompanion(')
+          ..write('turnId: $turnId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('lastSeq: $lastSeq, ')
+          ..write('sessionId: $sessionId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RemoteOutboxRowsTable extends RemoteOutboxRows
+    with TableInfo<$RemoteOutboxRowsTable, RemoteOutboxRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemoteOutboxRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _commandIdMeta = const VerificationMeta(
+    'commandId',
+  );
+  @override
+  late final GeneratedColumn<String> commandId = GeneratedColumn<String>(
+    'command_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _frameJsonMeta = const VerificationMeta(
+    'frameJson',
+  );
+  @override
+  late final GeneratedColumn<String> frameJson = GeneratedColumn<String>(
+    'frame_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime, int> createdAt =
+      GeneratedColumn<int>(
+        'created_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.int,
+        requiredDuringInsert: true,
+      ).withConverter<DateTime>($RemoteOutboxRowsTable.$convertercreatedAt);
+  static const VerificationMeta _ackedMeta = const VerificationMeta('acked');
+  @override
+  late final GeneratedColumn<bool> acked = GeneratedColumn<bool>(
+    'acked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("acked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    commandId,
+    deviceId,
+    frameJson,
+    createdAt,
+    acked,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'remote_outbox_rows';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RemoteOutboxRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('command_id')) {
+      context.handle(
+        _commandIdMeta,
+        commandId.isAcceptableOrUnknown(data['command_id']!, _commandIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_commandIdMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('frame_json')) {
+      context.handle(
+        _frameJsonMeta,
+        frameJson.isAcceptableOrUnknown(data['frame_json']!, _frameJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_frameJsonMeta);
+    }
+    if (data.containsKey('acked')) {
+      context.handle(
+        _ackedMeta,
+        acked.isAcceptableOrUnknown(data['acked']!, _ackedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {commandId};
+  @override
+  RemoteOutboxRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemoteOutboxRow(
+      commandId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}command_id'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      frameJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}frame_json'],
+      )!,
+      createdAt: $RemoteOutboxRowsTable.$convertercreatedAt.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}created_at'],
+        )!,
+      ),
+      acked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}acked'],
+      )!,
+    );
+  }
+
+  @override
+  $RemoteOutboxRowsTable createAlias(String alias) {
+    return $RemoteOutboxRowsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<DateTime, int> $convertercreatedAt =
+      const MicrosecondDateTimeConverter();
+}
+
+class RemoteOutboxRow extends DataClass implements Insertable<RemoteOutboxRow> {
+  /// UUIDv4 generated by the phone. Also the idempotency key on the desktop.
+  final String commandId;
+  final String deviceId;
+
+  /// The exact frame body to send, verbatim — retries must not rebuild it.
+  final String frameJson;
+  final DateTime createdAt;
+  final bool acked;
+  const RemoteOutboxRow({
+    required this.commandId,
+    required this.deviceId,
+    required this.frameJson,
+    required this.createdAt,
+    required this.acked,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['command_id'] = Variable<String>(commandId);
+    map['device_id'] = Variable<String>(deviceId);
+    map['frame_json'] = Variable<String>(frameJson);
+    {
+      map['created_at'] = Variable<int>(
+        $RemoteOutboxRowsTable.$convertercreatedAt.toSql(createdAt),
+      );
+    }
+    map['acked'] = Variable<bool>(acked);
+    return map;
+  }
+
+  RemoteOutboxRowsCompanion toCompanion(bool nullToAbsent) {
+    return RemoteOutboxRowsCompanion(
+      commandId: Value(commandId),
+      deviceId: Value(deviceId),
+      frameJson: Value(frameJson),
+      createdAt: Value(createdAt),
+      acked: Value(acked),
+    );
+  }
+
+  factory RemoteOutboxRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemoteOutboxRow(
+      commandId: serializer.fromJson<String>(json['commandId']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      frameJson: serializer.fromJson<String>(json['frameJson']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      acked: serializer.fromJson<bool>(json['acked']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'commandId': serializer.toJson<String>(commandId),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'frameJson': serializer.toJson<String>(frameJson),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'acked': serializer.toJson<bool>(acked),
+    };
+  }
+
+  RemoteOutboxRow copyWith({
+    String? commandId,
+    String? deviceId,
+    String? frameJson,
+    DateTime? createdAt,
+    bool? acked,
+  }) => RemoteOutboxRow(
+    commandId: commandId ?? this.commandId,
+    deviceId: deviceId ?? this.deviceId,
+    frameJson: frameJson ?? this.frameJson,
+    createdAt: createdAt ?? this.createdAt,
+    acked: acked ?? this.acked,
+  );
+  RemoteOutboxRow copyWithCompanion(RemoteOutboxRowsCompanion data) {
+    return RemoteOutboxRow(
+      commandId: data.commandId.present ? data.commandId.value : this.commandId,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      frameJson: data.frameJson.present ? data.frameJson.value : this.frameJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      acked: data.acked.present ? data.acked.value : this.acked,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteOutboxRow(')
+          ..write('commandId: $commandId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('frameJson: $frameJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('acked: $acked')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(commandId, deviceId, frameJson, createdAt, acked);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemoteOutboxRow &&
+          other.commandId == this.commandId &&
+          other.deviceId == this.deviceId &&
+          other.frameJson == this.frameJson &&
+          other.createdAt == this.createdAt &&
+          other.acked == this.acked);
+}
+
+class RemoteOutboxRowsCompanion extends UpdateCompanion<RemoteOutboxRow> {
+  final Value<String> commandId;
+  final Value<String> deviceId;
+  final Value<String> frameJson;
+  final Value<DateTime> createdAt;
+  final Value<bool> acked;
+  final Value<int> rowid;
+  const RemoteOutboxRowsCompanion({
+    this.commandId = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.frameJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.acked = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemoteOutboxRowsCompanion.insert({
+    required String commandId,
+    required String deviceId,
+    required String frameJson,
+    required DateTime createdAt,
+    this.acked = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : commandId = Value(commandId),
+       deviceId = Value(deviceId),
+       frameJson = Value(frameJson),
+       createdAt = Value(createdAt);
+  static Insertable<RemoteOutboxRow> custom({
+    Expression<String>? commandId,
+    Expression<String>? deviceId,
+    Expression<String>? frameJson,
+    Expression<int>? createdAt,
+    Expression<bool>? acked,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (commandId != null) 'command_id': commandId,
+      if (deviceId != null) 'device_id': deviceId,
+      if (frameJson != null) 'frame_json': frameJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (acked != null) 'acked': acked,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemoteOutboxRowsCompanion copyWith({
+    Value<String>? commandId,
+    Value<String>? deviceId,
+    Value<String>? frameJson,
+    Value<DateTime>? createdAt,
+    Value<bool>? acked,
+    Value<int>? rowid,
+  }) {
+    return RemoteOutboxRowsCompanion(
+      commandId: commandId ?? this.commandId,
+      deviceId: deviceId ?? this.deviceId,
+      frameJson: frameJson ?? this.frameJson,
+      createdAt: createdAt ?? this.createdAt,
+      acked: acked ?? this.acked,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (commandId.present) {
+      map['command_id'] = Variable<String>(commandId.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (frameJson.present) {
+      map['frame_json'] = Variable<String>(frameJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(
+        $RemoteOutboxRowsTable.$convertercreatedAt.toSql(createdAt.value),
+      );
+    }
+    if (acked.present) {
+      map['acked'] = Variable<bool>(acked.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemoteOutboxRowsCompanion(')
+          ..write('commandId: $commandId, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('frameJson: $frameJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('acked: $acked, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -17235,6 +18307,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $GenerationItemRowsTable(this);
   late final $UsageEventRowsTable usageEventRows = $UsageEventRowsTable(this);
   late final $UsageDayRowsTable usageDayRows = $UsageDayRowsTable(this);
+  late final $RemotePairedDesktopRowsTable remotePairedDesktopRows =
+      $RemotePairedDesktopRowsTable(this);
+  late final $RemoteTurnCursorRowsTable remoteTurnCursorRows =
+      $RemoteTurnCursorRowsTable(this);
+  late final $RemoteOutboxRowsTable remoteOutboxRows = $RemoteOutboxRowsTable(
+    this,
+  );
   late final Index idxConversationsUpdatedAt = Index(
     'idx_conversations_updated_at',
     'CREATE INDEX idx_conversations_updated_at ON conversation_rows (updated_at DESC, id ASC)',
@@ -17387,6 +18466,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     generationItemRows,
     usageEventRows,
     usageDayRows,
+    remotePairedDesktopRows,
+    remoteTurnCursorRows,
+    remoteOutboxRows,
     idxConversationsUpdatedAt,
     idxConversationsAssistant,
     idxMessagesConversationOrder,
@@ -29059,6 +30141,663 @@ typedef $$UsageDayRowsTableProcessedTableManager =
       UsageDayRow,
       PrefetchHooks Function()
     >;
+typedef $$RemotePairedDesktopRowsTableCreateCompanionBuilder =
+    RemotePairedDesktopRowsCompanion Function({
+      required String deviceId,
+      Value<String> name,
+      Value<String> platform,
+      required DateTime pairedAt,
+      Value<int> rowid,
+    });
+typedef $$RemotePairedDesktopRowsTableUpdateCompanionBuilder =
+    RemotePairedDesktopRowsCompanion Function({
+      Value<String> deviceId,
+      Value<String> name,
+      Value<String> platform,
+      Value<DateTime> pairedAt,
+      Value<int> rowid,
+    });
+
+class $$RemotePairedDesktopRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $RemotePairedDesktopRowsTable> {
+  $$RemotePairedDesktopRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get platform => $composableBuilder(
+    column: $table.platform,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get pairedAt =>
+      $composableBuilder(
+        column: $table.pairedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$RemotePairedDesktopRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RemotePairedDesktopRowsTable> {
+  $$RemotePairedDesktopRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get platform => $composableBuilder(
+    column: $table.platform,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get pairedAt => $composableBuilder(
+    column: $table.pairedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RemotePairedDesktopRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RemotePairedDesktopRowsTable> {
+  $$RemotePairedDesktopRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get platform =>
+      $composableBuilder(column: $table.platform, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get pairedAt =>
+      $composableBuilder(column: $table.pairedAt, builder: (column) => column);
+}
+
+class $$RemotePairedDesktopRowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RemotePairedDesktopRowsTable,
+          RemotePairedDesktopRow,
+          $$RemotePairedDesktopRowsTableFilterComposer,
+          $$RemotePairedDesktopRowsTableOrderingComposer,
+          $$RemotePairedDesktopRowsTableAnnotationComposer,
+          $$RemotePairedDesktopRowsTableCreateCompanionBuilder,
+          $$RemotePairedDesktopRowsTableUpdateCompanionBuilder,
+          (
+            RemotePairedDesktopRow,
+            BaseReferences<
+              _$AppDatabase,
+              $RemotePairedDesktopRowsTable,
+              RemotePairedDesktopRow
+            >,
+          ),
+          RemotePairedDesktopRow,
+          PrefetchHooks Function()
+        > {
+  $$RemotePairedDesktopRowsTableTableManager(
+    _$AppDatabase db,
+    $RemotePairedDesktopRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RemotePairedDesktopRowsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$RemotePairedDesktopRowsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$RemotePairedDesktopRowsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> deviceId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> platform = const Value.absent(),
+                Value<DateTime> pairedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemotePairedDesktopRowsCompanion(
+                deviceId: deviceId,
+                name: name,
+                platform: platform,
+                pairedAt: pairedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String deviceId,
+                Value<String> name = const Value.absent(),
+                Value<String> platform = const Value.absent(),
+                required DateTime pairedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RemotePairedDesktopRowsCompanion.insert(
+                deviceId: deviceId,
+                name: name,
+                platform: platform,
+                pairedAt: pairedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $RemotePairedDesktopRowsTable,
+                    RemotePairedDesktopRow
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RemotePairedDesktopRowsTable,
+                    RemotePairedDesktopRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemotePairedDesktopRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RemotePairedDesktopRowsTable,
+      RemotePairedDesktopRow,
+      $$RemotePairedDesktopRowsTableFilterComposer,
+      $$RemotePairedDesktopRowsTableOrderingComposer,
+      $$RemotePairedDesktopRowsTableAnnotationComposer,
+      $$RemotePairedDesktopRowsTableCreateCompanionBuilder,
+      $$RemotePairedDesktopRowsTableUpdateCompanionBuilder,
+      (
+        RemotePairedDesktopRow,
+        BaseReferences<
+          _$AppDatabase,
+          $RemotePairedDesktopRowsTable,
+          RemotePairedDesktopRow
+        >,
+      ),
+      RemotePairedDesktopRow,
+      PrefetchHooks Function()
+    >;
+typedef $$RemoteTurnCursorRowsTableCreateCompanionBuilder =
+    RemoteTurnCursorRowsCompanion Function({
+      required String turnId,
+      required String deviceId,
+      required int lastSeq,
+      Value<String?> sessionId,
+      required DateTime updatedAt,
+      Value<int> rowid,
+    });
+typedef $$RemoteTurnCursorRowsTableUpdateCompanionBuilder =
+    RemoteTurnCursorRowsCompanion Function({
+      Value<String> turnId,
+      Value<String> deviceId,
+      Value<int> lastSeq,
+      Value<String?> sessionId,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$RemoteTurnCursorRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $RemoteTurnCursorRowsTable> {
+  $$RemoteTurnCursorRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get turnId => $composableBuilder(
+    column: $table.turnId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSeq => $composableBuilder(
+    column: $table.lastSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get updatedAt =>
+      $composableBuilder(
+        column: $table.updatedAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+}
+
+class $$RemoteTurnCursorRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RemoteTurnCursorRowsTable> {
+  $$RemoteTurnCursorRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get turnId => $composableBuilder(
+    column: $table.turnId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSeq => $composableBuilder(
+    column: $table.lastSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sessionId => $composableBuilder(
+    column: $table.sessionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RemoteTurnCursorRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RemoteTurnCursorRowsTable> {
+  $$RemoteTurnCursorRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get turnId =>
+      $composableBuilder(column: $table.turnId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<int> get lastSeq =>
+      $composableBuilder(column: $table.lastSeq, builder: (column) => column);
+
+  GeneratedColumn<String> get sessionId =>
+      $composableBuilder(column: $table.sessionId, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RemoteTurnCursorRowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RemoteTurnCursorRowsTable,
+          RemoteTurnCursorRow,
+          $$RemoteTurnCursorRowsTableFilterComposer,
+          $$RemoteTurnCursorRowsTableOrderingComposer,
+          $$RemoteTurnCursorRowsTableAnnotationComposer,
+          $$RemoteTurnCursorRowsTableCreateCompanionBuilder,
+          $$RemoteTurnCursorRowsTableUpdateCompanionBuilder,
+          (
+            RemoteTurnCursorRow,
+            BaseReferences<
+              _$AppDatabase,
+              $RemoteTurnCursorRowsTable,
+              RemoteTurnCursorRow
+            >,
+          ),
+          RemoteTurnCursorRow,
+          PrefetchHooks Function()
+        > {
+  $$RemoteTurnCursorRowsTableTableManager(
+    _$AppDatabase db,
+    $RemoteTurnCursorRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RemoteTurnCursorRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RemoteTurnCursorRowsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$RemoteTurnCursorRowsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> turnId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<int> lastSeq = const Value.absent(),
+                Value<String?> sessionId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteTurnCursorRowsCompanion(
+                turnId: turnId,
+                deviceId: deviceId,
+                lastSeq: lastSeq,
+                sessionId: sessionId,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String turnId,
+                required String deviceId,
+                required int lastSeq,
+                Value<String?> sessionId = const Value.absent(),
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteTurnCursorRowsCompanion.insert(
+                turnId: turnId,
+                deviceId: deviceId,
+                lastSeq: lastSeq,
+                sessionId: sessionId,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RemoteTurnCursorRowsTable, RemoteTurnCursorRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RemoteTurnCursorRowsTable,
+                    RemoteTurnCursorRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemoteTurnCursorRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RemoteTurnCursorRowsTable,
+      RemoteTurnCursorRow,
+      $$RemoteTurnCursorRowsTableFilterComposer,
+      $$RemoteTurnCursorRowsTableOrderingComposer,
+      $$RemoteTurnCursorRowsTableAnnotationComposer,
+      $$RemoteTurnCursorRowsTableCreateCompanionBuilder,
+      $$RemoteTurnCursorRowsTableUpdateCompanionBuilder,
+      (
+        RemoteTurnCursorRow,
+        BaseReferences<
+          _$AppDatabase,
+          $RemoteTurnCursorRowsTable,
+          RemoteTurnCursorRow
+        >,
+      ),
+      RemoteTurnCursorRow,
+      PrefetchHooks Function()
+    >;
+typedef $$RemoteOutboxRowsTableCreateCompanionBuilder =
+    RemoteOutboxRowsCompanion Function({
+      required String commandId,
+      required String deviceId,
+      required String frameJson,
+      required DateTime createdAt,
+      Value<bool> acked,
+      Value<int> rowid,
+    });
+typedef $$RemoteOutboxRowsTableUpdateCompanionBuilder =
+    RemoteOutboxRowsCompanion Function({
+      Value<String> commandId,
+      Value<String> deviceId,
+      Value<String> frameJson,
+      Value<DateTime> createdAt,
+      Value<bool> acked,
+      Value<int> rowid,
+    });
+
+class $$RemoteOutboxRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $RemoteOutboxRowsTable> {
+  $$RemoteOutboxRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get commandId => $composableBuilder(
+    column: $table.commandId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get frameJson => $composableBuilder(
+    column: $table.frameJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime, DateTime, int> get createdAt =>
+      $composableBuilder(
+        column: $table.createdAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<bool> get acked => $composableBuilder(
+    column: $table.acked,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RemoteOutboxRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RemoteOutboxRowsTable> {
+  $$RemoteOutboxRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get commandId => $composableBuilder(
+    column: $table.commandId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get frameJson => $composableBuilder(
+    column: $table.frameJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get acked => $composableBuilder(
+    column: $table.acked,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RemoteOutboxRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RemoteOutboxRowsTable> {
+  $$RemoteOutboxRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get commandId =>
+      $composableBuilder(column: $table.commandId, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<String> get frameJson =>
+      $composableBuilder(column: $table.frameJson, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime, int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get acked =>
+      $composableBuilder(column: $table.acked, builder: (column) => column);
+}
+
+class $$RemoteOutboxRowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RemoteOutboxRowsTable,
+          RemoteOutboxRow,
+          $$RemoteOutboxRowsTableFilterComposer,
+          $$RemoteOutboxRowsTableOrderingComposer,
+          $$RemoteOutboxRowsTableAnnotationComposer,
+          $$RemoteOutboxRowsTableCreateCompanionBuilder,
+          $$RemoteOutboxRowsTableUpdateCompanionBuilder,
+          (
+            RemoteOutboxRow,
+            BaseReferences<
+              _$AppDatabase,
+              $RemoteOutboxRowsTable,
+              RemoteOutboxRow
+            >,
+          ),
+          RemoteOutboxRow,
+          PrefetchHooks Function()
+        > {
+  $$RemoteOutboxRowsTableTableManager(
+    _$AppDatabase db,
+    $RemoteOutboxRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RemoteOutboxRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RemoteOutboxRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RemoteOutboxRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> commandId = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<String> frameJson = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<bool> acked = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteOutboxRowsCompanion(
+                commandId: commandId,
+                deviceId: deviceId,
+                frameJson: frameJson,
+                createdAt: createdAt,
+                acked: acked,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String commandId,
+                required String deviceId,
+                required String frameJson,
+                required DateTime createdAt,
+                Value<bool> acked = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemoteOutboxRowsCompanion.insert(
+                commandId: commandId,
+                deviceId: deviceId,
+                frameJson: frameJson,
+                createdAt: createdAt,
+                acked: acked,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RemoteOutboxRowsTable, RemoteOutboxRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RemoteOutboxRowsTable,
+                    RemoteOutboxRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemoteOutboxRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RemoteOutboxRowsTable,
+      RemoteOutboxRow,
+      $$RemoteOutboxRowsTableFilterComposer,
+      $$RemoteOutboxRowsTableOrderingComposer,
+      $$RemoteOutboxRowsTableAnnotationComposer,
+      $$RemoteOutboxRowsTableCreateCompanionBuilder,
+      $$RemoteOutboxRowsTableUpdateCompanionBuilder,
+      (
+        RemoteOutboxRow,
+        BaseReferences<_$AppDatabase, $RemoteOutboxRowsTable, RemoteOutboxRow>,
+      ),
+      RemoteOutboxRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -29144,4 +30883,13 @@ class $AppDatabaseManager {
       $$UsageEventRowsTableTableManager(_db, _db.usageEventRows);
   $$UsageDayRowsTableTableManager get usageDayRows =>
       $$UsageDayRowsTableTableManager(_db, _db.usageDayRows);
+  $$RemotePairedDesktopRowsTableTableManager get remotePairedDesktopRows =>
+      $$RemotePairedDesktopRowsTableTableManager(
+        _db,
+        _db.remotePairedDesktopRows,
+      );
+  $$RemoteTurnCursorRowsTableTableManager get remoteTurnCursorRows =>
+      $$RemoteTurnCursorRowsTableTableManager(_db, _db.remoteTurnCursorRows);
+  $$RemoteOutboxRowsTableTableManager get remoteOutboxRows =>
+      $$RemoteOutboxRowsTableTableManager(_db, _db.remoteOutboxRows);
 }

@@ -1,0 +1,5 @@
+{
+  "type": "relay.error",
+  "code": "device_offline",
+  "detail": "目标设备 m_7f3a2c 不在本 Pod（relay-7d8f9c-x2k4p）的注册表里"
+}

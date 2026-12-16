@@ -34625,6 +34625,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Documents'**
   String get workspaceDefaultName;
+
+  /// Settings row and page title of the phone-to-PC remote control feature (M1: chat only).
+  ///
+  /// In en, this message translates to:
+  /// **'Remote computer'**
+  String get remoteTitle;
+
+  /// One-line explanation under the remote computers list title.
+  ///
+  /// In en, this message translates to:
+  /// **'Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.'**
+  String get remoteSectionSubtitle;
+
+  /// Empty state title on the remote computers page.
+  ///
+  /// In en, this message translates to:
+  /// **'No paired computers'**
+  String get remoteDevicesEmptyTitle;
+
+  /// Empty state body telling the user to read the 6-digit code from the PC.
+  ///
+  /// In en, this message translates to:
+  /// **'Start the relay on your computer, then enter the 6-digit code it shows.'**
+  String get remoteDevicesEmptyBody;
+
+  /// Button and app-bar action that opens the pairing form.
+  ///
+  /// In en, this message translates to:
+  /// **'Add computer'**
+  String get remoteAddDesktop;
+
+  /// Title of the pairing page.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a computer'**
+  String get remotePairingTitle;
+
+  /// Label of the 6-digit pairing code field.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get remotePairingCodeLabel;
+
+  /// Label of the field naming this phone, shown later on the PC.
+  ///
+  /// In en, this message translates to:
+  /// **'Name for this phone'**
+  String get remotePairingPhoneLabel;
+
+  /// Submit button of the pairing form.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair'**
+  String get remotePairingSubmit;
+
+  /// Shown on the pairing button while the request is in flight.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing…'**
+  String get remotePairingBusy;
+
+  /// Footnote explaining where the code comes from and how to unpair.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is shown by the relay running on your computer. To unpair later, long-press the computer in the list.'**
+  String get remotePairingHelp;
+
+  /// Placeholder of the remote chat composer.
+  ///
+  /// In en, this message translates to:
+  /// **'Message your computer'**
+  String get remoteChatInputHint;
+
+  /// Empty transcript placeholder on the remote chat page.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a message to start'**
+  String get remoteChatEmptyTitle;
+
+  /// Button that cancels the running remote turn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get remoteChatCancel;
+
+  /// Connection status while dialling the relay.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get remoteStatusConnecting;
+
+  /// Connection status when the relay socket is ready.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get remoteStatusReady;
+
+  /// Connection status when the paired computer is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer offline'**
+  String get remoteStatusOffline;
+
+  /// Connection status while waiting for a reconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost, retrying…'**
+  String get remoteStatusRetrying;
+
+  /// Banner shown when the relay answers 4029 (too many phones).
+  ///
+  /// In en, this message translates to:
+  /// **'This computer already has the maximum number of phones connected.'**
+  String get remoteStatusBlocked;
+
+  /// Banner shown when the pairing was revoked (4003).
+  ///
+  /// In en, this message translates to:
+  /// **'The pairing is no longer valid. Pair this computer again.'**
+  String get remoteStatusRepair;
+
+  /// Connection status after a failed attempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed'**
+  String get remoteStatusFailed;
+
+  /// Notice shown when no ThinkBuddy account is signed in.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to your ThinkBuddy account first.'**
+  String get remoteSignInRequired;
+
+  /// Menu and confirm-dialog action that removes a pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpair'**
+  String get remoteUnpair;
+
+  /// Title of the unpair confirmation dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpair this computer?'**
+  String get remoteUnpairConfirm;
+
+  /// Hint under the paired computers list.
+  ///
+  /// In en, this message translates to:
+  /// **'Long-press a computer to unpair it.'**
+  String get remoteUnpairHint;
+
+  /// Button that retries the connection from a banner.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get remoteRetry;
+
+  /// Label before the relay pod name in the app bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay node'**
+  String get remoteRelayNode;
+
+  /// Generic cancel button in the unpair dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get remoteCancel;
 }
 
 class _AppLocalizationsDelegate

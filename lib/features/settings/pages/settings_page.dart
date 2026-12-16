@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../scheduled_tasks/pages/scheduled_tasks_page.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +31,7 @@ import '../../world_book/pages/world_book_page.dart';
 import '../../../shared/widgets/section_card.dart';
 import 'network_proxy_page.dart';
 import 'phone_control_settings_page.dart';
+import '../../remote/pages/remote_devices_page.dart';
 import '../../home/services/local_tools_service.dart';
 import 'storage_space_page.dart';
 import '../../stats/pages/stats_page.dart';
@@ -348,6 +349,22 @@ class SettingsPage extends StatelessWidget {
                   icon: Lucide.Smartphone,
                   label: l10n.phoneControlTitle,
                   onTap: () => PhoneControlSettingsPage.open(context),
+                ),
+                _iosDivider(context),
+              ],
+              if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android) ...[
+                _iosNavRow(
+                  context,
+                  icon: Lucide.Monitor,
+                  label: l10n.remoteTitle,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RemoteDevicesPage(),
+                      ),
+                    );
+                  },
                 ),
                 _iosDivider(context),
               ],

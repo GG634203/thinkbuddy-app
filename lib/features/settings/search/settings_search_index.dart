@@ -23,6 +23,7 @@ enum SettingsSearchDestination {
   haptics,
   background,
   phoneControl,
+  remote,
   assistant,
   providers,
   defaultModel,
@@ -67,6 +68,7 @@ extension SettingsSearchDestinationDetails on SettingsSearchDestination {
       l.displaySettingsPageHapticsSettingsTitle,
     SettingsSearchDestination.background => l.backgroundSettingsTitle,
     SettingsSearchDestination.phoneControl => l.phoneControlTitle,
+    SettingsSearchDestination.remote => l.remoteTitle,
     SettingsSearchDestination.assistant => l.settingsPageAssistant,
     SettingsSearchDestination.providers => l.settingsPageProviders,
     SettingsSearchDestination.defaultModel => l.settingsPageDefaultModel,
@@ -107,6 +109,7 @@ extension SettingsSearchDestinationDetails on SettingsSearchDestination {
     SettingsSearchDestination.haptics => LucideIcons.vibrate,
     SettingsSearchDestination.background => LucideIcons.activity,
     SettingsSearchDestination.phoneControl => LucideIcons.smartphone,
+    SettingsSearchDestination.remote => LucideIcons.monitor,
     SettingsSearchDestination.assistant => LucideIcons.bot,
     SettingsSearchDestination.providers => LucideIcons.boxes,
     SettingsSearchDestination.defaultModel => LucideIcons.heart,
@@ -442,6 +445,14 @@ class SettingsSearchIndex {
         (l) => l.phoneControlTitle,
         page: true,
         keywords: 'phone control accessibility 手机控制 手機控制 无障碍 無障礙',
+      );
+      add(
+        'remote',
+        SettingsSearchDestination.remote,
+        (l) => l.remoteTitle,
+        page: true,
+        keywords:
+            'remote computer desktop pc relay pairing 遥控 遙控 电脑 電腦 远程 遠端 配对 配對 中继 中繼 桌面',
       );
     }
     add(

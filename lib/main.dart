@@ -139,6 +139,11 @@ import 'core/services/browser/browser_workspace_resources.dart';
 import 'core/services/workspace/workspace_file_access.dart';
 import 'core/services/workspace/workspace_paths.dart';
 import 'core/services/conversation_tool_permissions.dart';
+import 'core/services/remote/relay_token_client.dart';
+import 'core/services/remote/remote_config.dart';
+import 'core/services/remote/remote_session_service.dart';
+import 'core/services/remote/remote_ticket_store.dart';
+import 'features/remote/controllers/remote_controller.dart';
 
 final RouteObserver<ModalRoute<dynamic>> routeObserver =
     RouteObserver<ModalRoute<dynamic>>();
@@ -1068,6 +1073,25 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => UpdateProvider()),
         ChangeNotifierProvider(
           create: (_) => QuickPhraseProvider(preferences: businessPreferences),
+        ),
+        // Remote control: this phone drives a paired PC through the device
+        // relay. One controller owns the pages' state; the session inside it
+        // owns the single WebSocket.
+        ChangeNotifierProvider(
+          create: (_) {
+            final remote = databaseLease.repository.remote;
+            return RemoteController(
+              session: RemoteSessionService(
+                repository: remote,
+                ticketStore: RemoteTicketStore(
+                  store: BusinessPreferencesRelayStore(businessPreferences),
+                ),
+                tokenClient: RelayTokenClient(baseUri: deviceRelayBaseUri()),
+                platformToken: currentPlatformAccessToken,
+              ),
+              repository: remote,
+            );
+          },
         ),
         ChangeNotifierProvider(
           create: (_) => InstructionInjectionGroupProvider(

@@ -19876,4 +19876,94 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workspaceDefaultName => 'Documents';
+
+  @override
+  String get remoteTitle => 'Remote computer';
+
+  @override
+  String get remoteSectionSubtitle =>
+      'Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.';
+
+  @override
+  String get remoteDevicesEmptyTitle => 'No paired computers';
+
+  @override
+  String get remoteDevicesEmptyBody =>
+      'Start the relay on your computer, then enter the 6-digit code it shows.';
+
+  @override
+  String get remoteAddDesktop => 'Add computer';
+
+  @override
+  String get remotePairingTitle => 'Pair a computer';
+
+  @override
+  String get remotePairingCodeLabel => '6-digit code';
+
+  @override
+  String get remotePairingPhoneLabel => 'Name for this phone';
+
+  @override
+  String get remotePairingSubmit => 'Pair';
+
+  @override
+  String get remotePairingBusy => 'Pairing…';
+
+  @override
+  String get remotePairingHelp =>
+      'The code is shown by the relay running on your computer. To unpair later, long-press the computer in the list.';
+
+  @override
+  String get remoteChatInputHint => 'Message your computer';
+
+  @override
+  String get remoteChatEmptyTitle => 'Send a message to start';
+
+  @override
+  String get remoteChatCancel => 'Stop';
+
+  @override
+  String get remoteStatusConnecting => 'Connecting…';
+
+  @override
+  String get remoteStatusReady => 'Connected';
+
+  @override
+  String get remoteStatusOffline => 'Computer offline';
+
+  @override
+  String get remoteStatusRetrying => 'Connection lost, retrying…';
+
+  @override
+  String get remoteStatusBlocked =>
+      'This computer already has the maximum number of phones connected.';
+
+  @override
+  String get remoteStatusRepair =>
+      'The pairing is no longer valid. Pair this computer again.';
+
+  @override
+  String get remoteStatusFailed => 'Connection failed';
+
+  @override
+  String get remoteSignInRequired =>
+      'Sign in to your ThinkBuddy account first.';
+
+  @override
+  String get remoteUnpair => 'Unpair';
+
+  @override
+  String get remoteUnpairConfirm => 'Unpair this computer?';
+
+  @override
+  String get remoteUnpairHint => 'Long-press a computer to unpair it.';
+
+  @override
+  String get remoteRetry => 'Retry';
+
+  @override
+  String get remoteRelayNode => 'Relay node';
+
+  @override
+  String get remoteCancel => 'Cancel';
 }

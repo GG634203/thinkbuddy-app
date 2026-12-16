@@ -7,6 +7,7 @@ import '../../mcp/pages/mcp_page.dart';
 import '../../model/pages/default_model_page.dart';
 import '../../provider/pages/providers_page.dart';
 import '../../quick_phrase/pages/quick_phrases_page.dart';
+import '../../remote/pages/remote_devices_page.dart';
 import '../../scheduled_tasks/pages/scheduled_tasks_page.dart';
 import '../../search/pages/search_services_page.dart';
 import '../../stats/pages/stats_page.dart';
@@ -55,6 +56,7 @@ Future<void> openMobileSettingsSearchResult(
       const MobileBackgroundSettingsPage(),
     SettingsSearchDestination.assistant => const AssistantSettingsPage(),
     SettingsSearchDestination.phoneControl => const PhoneControlSettingsPage(),
+    SettingsSearchDestination.remote => const RemoteDevicesPage(),
     SettingsSearchDestination.providers => const ProvidersPage(),
     SettingsSearchDestination.defaultModel => const DefaultModelPage(),
     SettingsSearchDestination.search => const SearchServicesPage(),

@@ -21,6 +21,7 @@ import 'gen_ui_derived_schema.dart';
 
 part 'app_database.g.dart';
 part 'generation_tables.dart';
+part 'remote_tables.dart';
 part 'usage_tables.dart';
 
 typedef SqliteExecutionIsolateProbeResult = ({
@@ -827,6 +828,9 @@ class GenUiSurfaceStateRows extends Table {
     GenerationItemRows,
     UsageEventRows,
     UsageDayRows,
+    RemotePairedDesktopRows,
+    RemoteTurnCursorRows,
+    RemoteOutboxRows,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -856,14 +860,15 @@ class AppDatabase extends _$AppDatabase {
   // migrations. Schema 5 adds isolated GenUI state and its derived search index;
   // schema 4 was never published. Schema 6 adds media creation records.
   // Schema 7 indexes generation runs by target revision. Schema 8 adds the
-  // usage ledger and a message time index. Every version outside
-  // [publishedSchemaVersions] belongs to an unpublished or future format and
-  // is rejected.
-  static const currentSchemaVersion = 8;
+  // usage ledger and a message time index. Schema 9 adds the remote-control
+  // tables (paired desktops, turn cursors, command outbox). Every version
+  // outside [publishedSchemaVersions] belongs to an unpublished or future
+  // format and is rejected.
+  static const currentSchemaVersion = 9;
 
   /// Every schema that has ever shipped. A file at any of these can be
   /// upgraded by `SchemaMigrations`; anything else is rejected outright.
-  static const publishedSchemaVersions = <int>{1, 2, 3, 5, 6, 7, 8};
+  static const publishedSchemaVersions = <int>{1, 2, 3, 5, 6, 7, 8, 9};
 
   /// Whether a live application connection may use a file as-is: either freshly
   /// created (0) or already at the current schema.
@@ -1230,6 +1235,13 @@ FROM probe;
       ]);
       await customStatement(usageLedgerBackfillSql());
       await customStatement(usageDayRebuildSql());
+    },
+    from8To9: (m, schema) async {
+      // Purely additive: three new tables, no existing column touched, so the
+      // upgrade cannot lose a row from an older database.
+      await m.createTable(schema.remotePairedDesktopRows);
+      await m.createTable(schema.remoteTurnCursorRows);
+      await m.createTable(schema.remoteOutboxRows);
     },
   );
 

@@ -56,6 +56,7 @@ import '../models/memory_entry.dart';
 import '../models/user_profile_field.dart';
 import 'app_database.dart';
 import 'media_repository.dart';
+import 'remote_repository.dart';
 import 'usage_ledger_repository.dart';
 import 'empty_database_recovery_guard.dart';
 import 'empty_database_permission.dart';
@@ -232,6 +233,10 @@ class ChatDatabaseRepository {
 
   late final MediaRepository mediaRepository = MediaRepository(_db);
   late final UsageLedgerRepository usageLedger = UsageLedgerRepository(_db);
+
+  /// Remote-control tables (phone -> paired PC). Same file, exposed here so
+  /// `_db` stays private to this class.
+  late final RemoteRepository remote = RemoteRepository(_db);
   late final compression = CompressionRepository(ExtensionEntityStore(_db));
   late final _timelineIndex = MessageTimelineIndex(_db);
   late final _contextIndex = ContextOperationIndex(_db);
@@ -1404,6 +1409,29 @@ class ChatDatabaseRepository {
       'speed_tokens',
       'speed_ms',
     ],
+    // Schema 9: remote control. Local-only state — never part of a chat
+    // transcript — but still listed here so a forward-compatible snapshot keeps
+    // the user's pairings instead of stripping them.
+    'remote_paired_desktop_rows': [
+      'device_id',
+      'name',
+      'platform',
+      'paired_at',
+    ],
+    'remote_turn_cursor_rows': [
+      'turn_id',
+      'device_id',
+      'last_seq',
+      'session_id',
+      'updated_at',
+    ],
+    'remote_outbox_rows': [
+      'command_id',
+      'device_id',
+      'frame_json',
+      'created_at',
+      'acked',
+    ],
   };
 
   static void _validateRawSchema(sqlite.Database database) {
@@ -1443,6 +1471,9 @@ class ChatDatabaseRepository {
       'tombstone_rows': ['scope', 'entity_id'],
       'extension_entity_rows': ['kind', 'id'],
       'gen_ui_surface_state_rows': ['revision_id', 'surface_key'],
+      'remote_paired_desktop_rows': ['device_id'],
+      'remote_turn_cursor_rows': ['turn_id'],
+      'remote_outbox_rows': ['command_id'],
     };
     const sortOrderTables = {
       'assistant_rows',

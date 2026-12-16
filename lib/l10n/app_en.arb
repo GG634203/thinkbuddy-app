@@ -25796,5 +25796,117 @@
   "workspaceDefaultName": "Documents",
   "@workspaceDefaultName": {
     "description": "Name of the workspace created automatically on first launch so document tools have somewhere to write. Editable by the user afterwards."
+  },
+  "remoteTitle": "Remote computer",
+  "remoteSectionSubtitle": "Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.",
+  "remoteDevicesEmptyTitle": "No paired computers",
+  "remoteDevicesEmptyBody": "Start the relay on your computer, then enter the 6-digit code it shows.",
+  "remoteAddDesktop": "Add computer",
+  "remotePairingTitle": "Pair a computer",
+  "remotePairingCodeLabel": "6-digit code",
+  "remotePairingPhoneLabel": "Name for this phone",
+  "remotePairingSubmit": "Pair",
+  "remotePairingBusy": "Pairing…",
+  "remotePairingHelp": "The code is shown by the relay running on your computer. To unpair later, long-press the computer in the list.",
+  "remoteChatInputHint": "Message your computer",
+  "remoteChatEmptyTitle": "Send a message to start",
+  "remoteChatCancel": "Stop",
+  "remoteStatusConnecting": "Connecting…",
+  "remoteStatusReady": "Connected",
+  "remoteStatusOffline": "Computer offline",
+  "remoteStatusRetrying": "Connection lost, retrying…",
+  "remoteStatusBlocked": "This computer already has the maximum number of phones connected.",
+  "remoteStatusRepair": "The pairing is no longer valid. Pair this computer again.",
+  "remoteStatusFailed": "Connection failed",
+  "remoteSignInRequired": "Sign in to your ThinkBuddy account first.",
+  "remoteUnpair": "Unpair",
+  "remoteUnpairConfirm": "Unpair this computer?",
+  "remoteUnpairHint": "Long-press a computer to unpair it.",
+  "remoteRetry": "Retry",
+  "remoteRelayNode": "Relay node",
+  "remoteCancel": "Cancel",
+  "@remoteTitle": {
+    "description": "Settings row and page title of the phone-to-PC remote control feature (M1: chat only)."
+  },
+  "@remoteSectionSubtitle": {
+    "description": "One-line explanation under the remote computers list title."
+  },
+  "@remoteDevicesEmptyTitle": {
+    "description": "Empty state title on the remote computers page."
+  },
+  "@remoteDevicesEmptyBody": {
+    "description": "Empty state body telling the user to read the 6-digit code from the PC."
+  },
+  "@remoteAddDesktop": {
+    "description": "Button and app-bar action that opens the pairing form."
+  },
+  "@remotePairingTitle": {
+    "description": "Title of the pairing page."
+  },
+  "@remotePairingCodeLabel": {
+    "description": "Label of the 6-digit pairing code field."
+  },
+  "@remotePairingPhoneLabel": {
+    "description": "Label of the field naming this phone, shown later on the PC."
+  },
+  "@remotePairingSubmit": {
+    "description": "Submit button of the pairing form."
+  },
+  "@remotePairingBusy": {
+    "description": "Shown on the pairing button while the request is in flight."
+  },
+  "@remotePairingHelp": {
+    "description": "Footnote explaining where the code comes from and how to unpair."
+  },
+  "@remoteChatInputHint": {
+    "description": "Placeholder of the remote chat composer."
+  },
+  "@remoteChatEmptyTitle": {
+    "description": "Empty transcript placeholder on the remote chat page."
+  },
+  "@remoteChatCancel": {
+    "description": "Button that cancels the running remote turn."
+  },
+  "@remoteStatusConnecting": {
+    "description": "Connection status while dialling the relay."
+  },
+  "@remoteStatusReady": {
+    "description": "Connection status when the relay socket is ready."
+  },
+  "@remoteStatusOffline": {
+    "description": "Connection status when the paired computer is offline."
+  },
+  "@remoteStatusRetrying": {
+    "description": "Connection status while waiting for a reconnect."
+  },
+  "@remoteStatusBlocked": {
+    "description": "Banner shown when the relay answers 4029 (too many phones)."
+  },
+  "@remoteStatusRepair": {
+    "description": "Banner shown when the pairing was revoked (4003)."
+  },
+  "@remoteStatusFailed": {
+    "description": "Connection status after a failed attempt."
+  },
+  "@remoteSignInRequired": {
+    "description": "Notice shown when no ThinkBuddy account is signed in."
+  },
+  "@remoteUnpair": {
+    "description": "Menu and confirm-dialog action that removes a pairing."
+  },
+  "@remoteUnpairConfirm": {
+    "description": "Title of the unpair confirmation dialog."
+  },
+  "@remoteUnpairHint": {
+    "description": "Hint under the paired computers list."
+  },
+  "@remoteRetry": {
+    "description": "Button that retries the connection from a banner."
+  },
+  "@remoteRelayNode": {
+    "description": "Label before the relay pod name in the app bar."
+  },
+  "@remoteCancel": {
+    "description": "Generic cancel button in the unpair dialog."
   }
 }

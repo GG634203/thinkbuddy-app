@@ -1,0 +1,356 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../../models/relay_ticket.dart';
+import '../logging/flutter_logger.dart';
+
+/// Relay HTTP routes and the derived WebSocket URI.
+///
+/// `device_relay_base` is a *separate* service from the model gateway relay
+/// (`relayBase` / `sk-…`): the two must never share a key, a resolver or a
+/// variable name, or a wrong value silently produces `wss://https://…` URLs.
+class RelayEndpoints {
+  const RelayEndpoints._();
+
+  static const String tokenPath = '/relay/token';
+  static const String pairingVerifyPath = '/relay/pairing/verify';
+  static const String phoneSocketPath = '/ws/phone';
+
+  /// `d=` is the **desktop's** device id, never the phone's own.
+  static Uri phoneSocketUri(Uri base, String desktopDeviceId) {
+    final scheme = switch (base.scheme) {
+      'https' => 'wss',
+      'http' => 'ws',
+      _ => base.scheme,
+    };
+    return base.replace(
+      scheme: scheme,
+      path: phoneSocketPath,
+      queryParameters: <String, String>{'d': desktopDeviceId},
+    );
+  }
+
+  static Uri tokenUri(Uri base) => base.replace(path: tokenPath);
+
+  static Uri pairingVerifyUri(Uri base) =>
+      base.replace(path: pairingVerifyPath);
+}
+
+/// A verified pairing, as returned by `POST /relay/pairing/verify`.
+class PairingReceipt {
+  const PairingReceipt({
+    required this.deviceId,
+    required this.phoneId,
+    required this.phoneLabel,
+    required this.scopes,
+    required this.createdAt,
+  });
+
+  /// The desktop's device id — the value to pass as `d=` when dialling.
+  final String deviceId;
+  final String phoneId;
+  final String phoneLabel;
+
+  /// `["remote.view","remote.answer",…]`. An empty list means "paired but no
+  /// permission"; the desktop is required to reject such a caller.
+  final List<String> scopes;
+
+  /// First time this pair was created — not "last seen".
+  final DateTime createdAt;
+
+  bool get canAnswer => scopes.contains('remote.answer');
+  bool get canView => scopes.contains('remote.view');
+}
+
+/// A non-2xx answer from the relay's HTTP surface.
+///
+/// [code] is the relay's own error code when it sent one
+/// (`auth_failed`, `invalid_platform_token`, …), otherwise the status text.
+class RelayHttpException implements Exception {
+  const RelayHttpException({
+    required this.statusCode,
+    required this.code,
+    required this.message,
+  });
+
+  final int statusCode;
+  final String code;
+  final String message;
+
+  /// 401/403 mean the platform token was not accepted — the case M1 cannot fix
+  /// on the client.
+  bool get isCredentialRejection => statusCode == 401 || statusCode == 403;
+
+  @override
+  String toString() => 'RelayHttpException($statusCode, $code, $message)';
+}
+
+/// Exchanges platform credentials for relay tickets and verifies pairing codes.
+///
+/// Two invariants from the contract:
+/// * request and response bodies are **snake_case** (`access_token`,
+///   `expires_in`, …) — never parse them as camelCase;
+/// * `refresh` rotates the ticket and must therefore be single-flight: two
+///   concurrent refreshes of the same family are treated as token theft.
+class RelayTokenClient {
+  RelayTokenClient({
+    required Uri baseUri,
+    http.Client? httpClient,
+    this.timeout = const Duration(seconds: 10),
+  }) : _baseUri = baseUri,
+       _client = httpClient ?? http.Client();
+
+  final Uri _baseUri;
+  final http.Client _client;
+  final Duration timeout;
+
+  /// Keyed by `deviceId:role`; one in-flight refresh per ticket, ever.
+  final Map<String, Future<RelayTicket>> _inflight =
+      <String, Future<RelayTicket>>{};
+
+  Uri get baseUri => _baseUri;
+
+  /// `grant_type=platform`: the first exchange after login.
+  ///
+  /// [platformToken] is the ThinkBuddy OAuth **access token** (not the `sk-…`
+  /// model-gateway token); the relay validates it against `/oauth/userinfo`.
+  Future<RelayTicket> exchangePlatformToken({
+    required String platformToken,
+    required String deviceId,
+    String role = 'phone',
+  }) {
+    final key = '$deviceId:$role';
+    return _singleFlight(
+      key,
+      () => _post(
+        RelayEndpoints.tokenUri(_baseUri),
+        body: <String, Object?>{
+          'grant_type': 'platform',
+          'platform_token': platformToken,
+          'device_id': deviceId,
+          'role': role,
+        },
+      ).then((json) => _ticketFromResponse(json, deviceId, role)),
+    );
+  }
+
+  /// `grant_type=refresh`.
+  ///
+  /// `device_id` and `role` are repeated deliberately: the relay answers `403`
+  /// when they disagree with the ticket, which surfaces "two devices crossed
+  /// wires" instead of letting it hide.
+  Future<RelayTicket> refresh(RelayTicket ticket) {
+    final key = '${ticket.deviceId}:${ticket.role}';
+    return _singleFlight(
+      key,
+      () => _post(
+        RelayEndpoints.tokenUri(_baseUri),
+        body: <String, Object?>{
+          'grant_type': 'refresh',
+          'refresh_token': ticket.refreshToken,
+          'device_id': ticket.deviceId,
+          'role': ticket.role,
+        },
+      ).then((json) => _ticketFromResponse(json, ticket.deviceId, ticket.role)),
+    );
+  }
+
+  /// Returns a ticket usable right now, renewing only when needed.
+  ///
+  /// [platformToken] is consulted only when the refresh token is dead, i.e.
+  /// when the account has to prove itself again.
+  Future<RelayTicket> ensureFresh({
+    required String deviceId,
+    required RelayTicket? cached,
+    String role = 'phone',
+    DateTime? now,
+    Future<String?> Function()? platformToken,
+  }) async {
+    final clock = now ?? DateTime.now();
+    if (cached != null &&
+        cached.deviceId == deviceId &&
+        !cached.needsRefresh(clock)) {
+      return cached;
+    }
+    if (cached != null && !cached.refreshExpired) {
+      try {
+        return await refresh(cached);
+      } on RelayHttpException catch (error) {
+        // A rotated-out refresh token is the only reason to fall back to a
+        // fresh platform exchange; anything else is a real failure.
+        if (!error.isCredentialRejection) rethrow;
+      }
+    }
+    final token = await platformToken?.call();
+    if (token == null || token.isEmpty) {
+      throw const RelayHttpException(
+        statusCode: 401,
+        code: 'platform_token_unavailable',
+        message: 'No signed-in ThinkBuddy account token to exchange.',
+      );
+    }
+    return exchangePlatformToken(
+      platformToken: token,
+      deviceId: deviceId,
+      role: role,
+    );
+  }
+
+  /// `POST /relay/pairing/verify` — needs a ticket scoped to *this phone*.
+  Future<PairingReceipt> verifyPairing({
+    required String accessToken,
+    required String code,
+    required String phoneLabel,
+  }) async {
+    final json = await _post(
+      RelayEndpoints.pairingVerifyUri(_baseUri),
+      accessToken: accessToken,
+      body: <String, Object?>{'code': code, 'phone_label': phoneLabel},
+    );
+    final deviceId = json['device_id'];
+    if (deviceId is! String || deviceId.isEmpty) {
+      throw const RelayHttpException(
+        statusCode: 200,
+        code: 'malformed_response',
+        message: 'pairing/verify returned no device_id',
+      );
+    }
+    return PairingReceipt(
+      deviceId: deviceId,
+      phoneId: json['phone_id'] is String ? json['phone_id'] as String : '',
+      phoneLabel: json['phone_label'] is String
+          ? json['phone_label'] as String
+          : phoneLabel,
+      scopes: (json['scopes'] as List<Object?>? ?? const <Object?>[])
+          .whereType<String>()
+          .toList(growable: false),
+      createdAt: _parseIso(json['created_at']),
+    );
+  }
+
+  void close() => _client.close();
+
+  // --- internals -----------------------------------------------------------
+
+  Future<RelayTicket> _singleFlight(
+    String key,
+    Future<RelayTicket> Function() action,
+  ) {
+    final pending = _inflight[key];
+    if (pending != null) return pending;
+    final future = action();
+    _inflight[key] = future;
+    return future.whenComplete(() {
+      if (identical(_inflight[key], future)) _inflight.remove(key);
+    });
+  }
+
+  Future<Map<String, dynamic>> _post(
+    Uri uri, {
+    required Map<String, Object?> body,
+    String? accessToken,
+  }) async {
+    final headers = <String, String>{
+      'content-type': 'application/json',
+      'accept': 'application/json',
+      if (accessToken != null) 'authorization': 'Bearer $accessToken',
+    };
+    http.Response response;
+    try {
+      response = await _client
+          .post(uri, headers: headers, body: jsonEncode(body))
+          .timeout(timeout);
+    } on TimeoutException {
+      throw RelayHttpException(
+        statusCode: 0,
+        code: 'timeout',
+        message: '${uri.path} timed out after ${timeout.inSeconds}s',
+      );
+    }
+    final decoded = _decode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      // Only status + relay code: bodies can echo request material back.
+      final code = decoded['code'] is String
+          ? decoded['code'] as String
+          : response.reasonPhrase ?? 'http_${response.statusCode}';
+      final message = decoded['message'] is String
+          ? decoded['message'] as String
+          : decoded['detail'] is String
+          ? decoded['detail'] as String
+          : '';
+      FlutterLogger.log(
+        'relay http ${response.statusCode} ${uri.path} code=$code',
+        tag: 'RemoteRelay',
+      );
+      throw RelayHttpException(
+        statusCode: response.statusCode,
+        code: code,
+        message: message,
+      );
+    }
+    return decoded;
+  }
+
+  static Map<String, dynamic> _decode(String body) {
+    if (body.isEmpty) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } on FormatException {
+      return <String, dynamic>{};
+    }
+  }
+
+  /// Builds a ticket from the snake_case token response.
+  static RelayTicket _ticketFromResponse(
+    Map<String, dynamic> json,
+    String deviceId,
+    String role,
+  ) {
+    final access = json['access_token'];
+    final refresh = json['refresh_token'];
+    if (access is! String || refresh is! String) {
+      throw const RelayHttpException(
+        statusCode: 200,
+        code: 'malformed_response',
+        message: 'token response is missing access_token/refresh_token',
+      );
+    }
+    final now = DateTime.now();
+    return RelayTicket(
+      deviceId: json['device_id'] is String
+          ? json['device_id'] as String
+          : deviceId,
+      role: json['role'] is String ? json['role'] as String : role,
+      accessToken: access,
+      refreshToken: refresh,
+      accessExpiresAt: now.add(
+        Duration(seconds: _seconds(json['expires_in'], fallback: 300)),
+      ),
+      refreshExpiresAt: now.add(
+        Duration(
+          seconds: _seconds(json['refresh_expires_in'], fallback: 90 * 86400),
+        ),
+      ),
+      accountId: json['account_id'] is String
+          ? json['account_id'] as String
+          : '',
+    );
+  }
+
+  static int _seconds(Object? value, {required int fallback}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return fallback;
+  }
+
+  static DateTime _parseIso(Object? value) {
+    if (value is String) {
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed.toUtc();
+    }
+    return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+  }
+}

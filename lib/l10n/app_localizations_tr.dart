@@ -19987,4 +19987,95 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get workspaceDefaultName => 'Belgeler';
+
+  @override
+  String get remoteTitle => 'Uzak bilgisayar';
+
+  @override
+  String get remoteSectionSubtitle =>
+      'DeepTutor\'ı bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.';
+
+  @override
+  String get remoteDevicesEmptyTitle => 'Eşleştirilmiş bilgisayar yok';
+
+  @override
+  String get remoteDevicesEmptyBody =>
+      'Bilgisayarda aktarıcıyı başlatın, gösterdiği 6 haneli kodu girin.';
+
+  @override
+  String get remoteAddDesktop => 'Bilgisayar ekle';
+
+  @override
+  String get remotePairingTitle => 'Bilgisayar eşleştir';
+
+  @override
+  String get remotePairingCodeLabel => '6 haneli kod';
+
+  @override
+  String get remotePairingPhoneLabel => 'Bu telefonun adı';
+
+  @override
+  String get remotePairingSubmit => 'Eşleştir';
+
+  @override
+  String get remotePairingBusy => 'Eşleştiriliyor…';
+
+  @override
+  String get remotePairingHelp =>
+      'Kodu bilgisayarda çalışan aktarıcı gösterir. Sonradan eşleştirmeyi kaldırmak için listedeki bilgisayara uzun basın.';
+
+  @override
+  String get remoteChatInputHint => 'Bilgisayara mesaj gönder';
+
+  @override
+  String get remoteChatEmptyTitle => 'Başlamak için bir mesaj gönderin';
+
+  @override
+  String get remoteChatCancel => 'Durdur';
+
+  @override
+  String get remoteStatusConnecting => 'Bağlanıyor…';
+
+  @override
+  String get remoteStatusReady => 'Bağlandı';
+
+  @override
+  String get remoteStatusOffline => 'Bilgisayar çevrimdışı';
+
+  @override
+  String get remoteStatusRetrying => 'Bağlantı koptu, yeniden deneniyor…';
+
+  @override
+  String get remoteStatusBlocked =>
+      'Bu bilgisayarda telefon yeri doldu (en fazla 4).';
+
+  @override
+  String get remoteStatusRepair =>
+      'Eşleştirme geçersiz. Bilgisayarı yeniden eşleştirin.';
+
+  @override
+  String get remoteStatusFailed => 'Bağlantı başarısız';
+
+  @override
+  String get remoteSignInRequired => 'Önce ThinkBuddy hesabına giriş yapın.';
+
+  @override
+  String get remoteUnpair => 'Eşleştirmeyi kaldır';
+
+  @override
+  String get remoteUnpairConfirm =>
+      'Bu bilgisayarın eşleştirmesi kaldırılsın mı?';
+
+  @override
+  String get remoteUnpairHint =>
+      'Eşleştirmeyi kaldırmak için bilgisayara uzun basın.';
+
+  @override
+  String get remoteRetry => 'Yeniden dene';
+
+  @override
+  String get remoteRelayNode => 'Aktarıcı düğümü';
+
+  @override
+  String get remoteCancel => 'İptal';
 }

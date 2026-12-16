@@ -18732,6 +18732,90 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workspaceDefaultName => '文档';
+
+  @override
+  String get remoteTitle => '遥控电脑';
+
+  @override
+  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 DeepTutor，回答会边生成边回传到这里。';
+
+  @override
+  String get remoteDevicesEmptyTitle => '还没有配对过电脑';
+
+  @override
+  String get remoteDevicesEmptyBody => '先在电脑上启动中继，再输入它显示的 6 位配对码。';
+
+  @override
+  String get remoteAddDesktop => '添加电脑';
+
+  @override
+  String get remotePairingTitle => '配对电脑';
+
+  @override
+  String get remotePairingCodeLabel => '6 位配对码';
+
+  @override
+  String get remotePairingPhoneLabel => '这台手机的名字';
+
+  @override
+  String get remotePairingSubmit => '配对';
+
+  @override
+  String get remotePairingBusy => '正在配对…';
+
+  @override
+  String get remotePairingHelp => '配对码由电脑上运行的中继显示。之后想解除配对，长按列表里的电脑即可。';
+
+  @override
+  String get remoteChatInputHint => '给电脑发消息';
+
+  @override
+  String get remoteChatEmptyTitle => '发一条消息开始';
+
+  @override
+  String get remoteChatCancel => '停止';
+
+  @override
+  String get remoteStatusConnecting => '正在连接…';
+
+  @override
+  String get remoteStatusReady => '已连接';
+
+  @override
+  String get remoteStatusOffline => '电脑离线';
+
+  @override
+  String get remoteStatusRetrying => '连接中断，正在重试…';
+
+  @override
+  String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
+
+  @override
+  String get remoteStatusRepair => '配对已失效，请重新配对。';
+
+  @override
+  String get remoteStatusFailed => '连接失败';
+
+  @override
+  String get remoteSignInRequired => '请先登录 ThinkBuddy 账号。';
+
+  @override
+  String get remoteUnpair => '解除配对';
+
+  @override
+  String get remoteUnpairConfirm => '解除与这台电脑的配对？';
+
+  @override
+  String get remoteUnpairHint => '长按电脑可以解除配对。';
+
+  @override
+  String get remoteRetry => '重试';
+
+  @override
+  String get remoteRelayNode => '中继节点';
+
+  @override
+  String get remoteCancel => '取消';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -37339,6 +37423,90 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get workspaceDefaultName => '文档';
+
+  @override
+  String get remoteTitle => '遥控电脑';
+
+  @override
+  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 DeepTutor，回答会边生成边回传到这里。';
+
+  @override
+  String get remoteDevicesEmptyTitle => '还没有配对过电脑';
+
+  @override
+  String get remoteDevicesEmptyBody => '先在电脑上启动中继，再输入它显示的 6 位配对码。';
+
+  @override
+  String get remoteAddDesktop => '添加电脑';
+
+  @override
+  String get remotePairingTitle => '配对电脑';
+
+  @override
+  String get remotePairingCodeLabel => '6 位配对码';
+
+  @override
+  String get remotePairingPhoneLabel => '这台手机的名字';
+
+  @override
+  String get remotePairingSubmit => '配对';
+
+  @override
+  String get remotePairingBusy => '正在配对…';
+
+  @override
+  String get remotePairingHelp => '配对码由电脑上运行的中继显示。之后想解除配对，长按列表里的电脑即可。';
+
+  @override
+  String get remoteChatInputHint => '给电脑发消息';
+
+  @override
+  String get remoteChatEmptyTitle => '发一条消息开始';
+
+  @override
+  String get remoteChatCancel => '停止';
+
+  @override
+  String get remoteStatusConnecting => '正在连接…';
+
+  @override
+  String get remoteStatusReady => '已连接';
+
+  @override
+  String get remoteStatusOffline => '电脑离线';
+
+  @override
+  String get remoteStatusRetrying => '连接中断，正在重试…';
+
+  @override
+  String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
+
+  @override
+  String get remoteStatusRepair => '配对已失效，请重新配对。';
+
+  @override
+  String get remoteStatusFailed => '连接失败';
+
+  @override
+  String get remoteSignInRequired => '请先登录 ThinkBuddy 账号。';
+
+  @override
+  String get remoteUnpair => '解除配对';
+
+  @override
+  String get remoteUnpairConfirm => '解除与这台电脑的配对？';
+
+  @override
+  String get remoteUnpairHint => '长按电脑可以解除配对。';
+
+  @override
+  String get remoteRetry => '重试';
+
+  @override
+  String get remoteRelayNode => '中继节点';
+
+  @override
+  String get remoteCancel => '取消';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -56014,4 +56182,88 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get workspaceDefaultName => '文件';
+
+  @override
+  String get remoteTitle => '遙控電腦';
+
+  @override
+  String get remoteSectionSubtitle => '用這台手機驅動你自己電腦上的 DeepTutor，回答會邊產生邊回傳到這裡。';
+
+  @override
+  String get remoteDevicesEmptyTitle => '還沒有配對過電腦';
+
+  @override
+  String get remoteDevicesEmptyBody => '先在電腦上啟動中繼，再輸入它顯示的 6 位配對碼。';
+
+  @override
+  String get remoteAddDesktop => '新增電腦';
+
+  @override
+  String get remotePairingTitle => '配對電腦';
+
+  @override
+  String get remotePairingCodeLabel => '6 位配對碼';
+
+  @override
+  String get remotePairingPhoneLabel => '這台手機的名稱';
+
+  @override
+  String get remotePairingSubmit => '配對';
+
+  @override
+  String get remotePairingBusy => '正在配對…';
+
+  @override
+  String get remotePairingHelp => '配對碼由電腦上執行的中繼顯示。之後想解除配對，長按清單裡的電腦即可。';
+
+  @override
+  String get remoteChatInputHint => '傳訊息給電腦';
+
+  @override
+  String get remoteChatEmptyTitle => '傳一則訊息開始';
+
+  @override
+  String get remoteChatCancel => '停止';
+
+  @override
+  String get remoteStatusConnecting => '正在連線…';
+
+  @override
+  String get remoteStatusReady => '已連線';
+
+  @override
+  String get remoteStatusOffline => '電腦離線';
+
+  @override
+  String get remoteStatusRetrying => '連線中斷，正在重試…';
+
+  @override
+  String get remoteStatusBlocked => '這台電腦的手機位已滿（最多 4 台），請先在電腦上登出其他手機。';
+
+  @override
+  String get remoteStatusRepair => '配對已失效，請重新配對。';
+
+  @override
+  String get remoteStatusFailed => '連線失敗';
+
+  @override
+  String get remoteSignInRequired => '請先登入 ThinkBuddy 帳號。';
+
+  @override
+  String get remoteUnpair => '解除配對';
+
+  @override
+  String get remoteUnpairConfirm => '解除與這台電腦的配對？';
+
+  @override
+  String get remoteUnpairHint => '長按電腦可以解除配對。';
+
+  @override
+  String get remoteRetry => '重試';
+
+  @override
+  String get remoteRelayNode => '中繼節點';
+
+  @override
+  String get remoteCancel => '取消';
 }

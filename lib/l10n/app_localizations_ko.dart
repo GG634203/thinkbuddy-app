@@ -19275,4 +19275,90 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get workspaceDefaultName => '문서';
+
+  @override
+  String get remoteTitle => '원격 컴퓨터';
+
+  @override
+  String get remoteSectionSubtitle =>
+      '이 휴대폰으로 내 컴퓨터의 DeepTutor를 실행합니다. 답변이 생성되는 대로 여기로 전송됩니다.';
+
+  @override
+  String get remoteDevicesEmptyTitle => '연결된 컴퓨터 없음';
+
+  @override
+  String get remoteDevicesEmptyBody => '컴퓨터에서 릴레이를 시작한 뒤 표시되는 6자리 코드를 입력하세요.';
+
+  @override
+  String get remoteAddDesktop => '컴퓨터 추가';
+
+  @override
+  String get remotePairingTitle => '컴퓨터 연결';
+
+  @override
+  String get remotePairingCodeLabel => '6자리 코드';
+
+  @override
+  String get remotePairingPhoneLabel => '이 휴대폰 이름';
+
+  @override
+  String get remotePairingSubmit => '연결';
+
+  @override
+  String get remotePairingBusy => '연결 중…';
+
+  @override
+  String get remotePairingHelp =>
+      '코드는 컴퓨터에서 실행 중인 릴레이에 표시됩니다. 나중에 연결을 해제하려면 목록에서 컴퓨터를 길게 누르세요.';
+
+  @override
+  String get remoteChatInputHint => '컴퓨터에 메시지 보내기';
+
+  @override
+  String get remoteChatEmptyTitle => '메시지를 보내 시작하세요';
+
+  @override
+  String get remoteChatCancel => '중지';
+
+  @override
+  String get remoteStatusConnecting => '연결 중…';
+
+  @override
+  String get remoteStatusReady => '연결됨';
+
+  @override
+  String get remoteStatusOffline => '컴퓨터 오프라인';
+
+  @override
+  String get remoteStatusRetrying => '연결이 끊겼습니다. 다시 시도 중…';
+
+  @override
+  String get remoteStatusBlocked => '이 컴퓨터의 휴대폰 자리가 가득 찼습니다(최대 4대).';
+
+  @override
+  String get remoteStatusRepair => '페어링이 만료되었습니다. 다시 페어링하세요.';
+
+  @override
+  String get remoteStatusFailed => '연결 실패';
+
+  @override
+  String get remoteSignInRequired => '먼저 ThinkBuddy 계정으로 로그인하세요.';
+
+  @override
+  String get remoteUnpair => '연결 해제';
+
+  @override
+  String get remoteUnpairConfirm => '이 컴퓨터의 연결을 해제할까요?';
+
+  @override
+  String get remoteUnpairHint => '컴퓨터를 길게 누르면 연결을 해제할 수 있습니다.';
+
+  @override
+  String get remoteRetry => '다시 시도';
+
+  @override
+  String get remoteRelayNode => '릴레이 노드';
+
+  @override
+  String get remoteCancel => '취소';
 }

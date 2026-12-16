@@ -20230,4 +20230,93 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get workspaceDefaultName => 'Документы';
+
+  @override
+  String get remoteTitle => 'Удалённый компьютер';
+
+  @override
+  String get remoteSectionSubtitle =>
+      'Запускайте DeepTutor на своём компьютере с этого телефона. Ответ приходит сюда по мере генерации.';
+
+  @override
+  String get remoteDevicesEmptyTitle => 'Нет подключённых компьютеров';
+
+  @override
+  String get remoteDevicesEmptyBody =>
+      'Запустите релей на компьютере и введите 6-значный код, который он покажет.';
+
+  @override
+  String get remoteAddDesktop => 'Добавить компьютер';
+
+  @override
+  String get remotePairingTitle => 'Подключить компьютер';
+
+  @override
+  String get remotePairingCodeLabel => '6-значный код';
+
+  @override
+  String get remotePairingPhoneLabel => 'Название этого телефона';
+
+  @override
+  String get remotePairingSubmit => 'Подключить';
+
+  @override
+  String get remotePairingBusy => 'Подключение…';
+
+  @override
+  String get remotePairingHelp =>
+      'Код показывает релей, запущенный на компьютере. Чтобы отключить позже, удерживайте компьютер в списке.';
+
+  @override
+  String get remoteChatInputHint => 'Сообщение компьютеру';
+
+  @override
+  String get remoteChatEmptyTitle => 'Отправьте сообщение, чтобы начать';
+
+  @override
+  String get remoteChatCancel => 'Остановить';
+
+  @override
+  String get remoteStatusConnecting => 'Подключение…';
+
+  @override
+  String get remoteStatusReady => 'Подключено';
+
+  @override
+  String get remoteStatusOffline => 'Компьютер не в сети';
+
+  @override
+  String get remoteStatusRetrying => 'Связь потеряна, повторяем…';
+
+  @override
+  String get remoteStatusBlocked =>
+      'На этом компьютере заняты все места для телефонов (до 4).';
+
+  @override
+  String get remoteStatusRepair =>
+      'Сопряжение недействительно. Подключите компьютер заново.';
+
+  @override
+  String get remoteStatusFailed => 'Не удалось подключиться';
+
+  @override
+  String get remoteSignInRequired => 'Сначала войдите в аккаунт ThinkBuddy.';
+
+  @override
+  String get remoteUnpair => 'Отключить';
+
+  @override
+  String get remoteUnpairConfirm => 'Отключить этот компьютер?';
+
+  @override
+  String get remoteUnpairHint => 'Удерживайте компьютер, чтобы отключить его.';
+
+  @override
+  String get remoteRetry => 'Повторить';
+
+  @override
+  String get remoteRelayNode => 'Узел релея';
+
+  @override
+  String get remoteCancel => 'Отмена';
 }

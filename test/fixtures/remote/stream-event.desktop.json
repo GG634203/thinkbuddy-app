@@ -1,0 +1,12 @@
+{
+  "type": "content",
+  "source": "assistant",
+  "stage": "answer",
+  "content": "最后一行是 2026-01-05 08:14:02 的 connection reset by peer。",
+  "metadata": {},
+  "session_id": "s_3b8d1f",
+  "turn_id": "t_5c2a90",
+  "seq": 6,
+  "timestamp": 1767579244.812,
+  "protocol_version": "2.0"
+}
