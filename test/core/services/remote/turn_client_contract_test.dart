@@ -222,4 +222,36 @@ void main() {
       expect((frame! as RelayUnknownControlFrame).type, 'relay.something_new');
     });
   });
+
+  group('outbound namespace', () {
+    // Hard fact #2: `relay.*` is reserved and `PHONE_MAY_SEND` upstream is
+    // empty, so one such frame is answered with `1008` and the phone loses the
+    // connection. The three business frames are the only things that may go
+    // out, and none of them may smuggle a `relay.` type.
+    test('the phone never writes a relay.* frame', () {
+      final client = RemoteTurnClient(send: (_) {});
+      final frames = <String>[
+        client.buildStartTurnFrame(
+          content: '你好',
+          clientSubmissionId: '9f1c0a7e-3b2d-4c58-9a11-6d0e5b7c2f04',
+        ),
+        client.buildSubscribeTurnFrame(turnId: 't_5c2a90', afterSeq: 41),
+        client.buildCancelTurnFrame(turnId: 't_5c2a90', commandId: 'c_1'),
+      ];
+
+      for (final frame in frames) {
+        expect(frame, isNot(contains('relay.')), reason: frame);
+        final type = (jsonDecode(frame) as Map<String, dynamic>)['type'];
+        expect(
+          <String>[
+            RelayFrameTypes.startTurn,
+            RelayFrameTypes.subscribeTurn,
+            RelayFrameTypes.cancelTurn,
+          ],
+          contains(type),
+          reason: frame,
+        );
+      }
+    });
+  });
 }
