@@ -1417,6 +1417,9 @@ class ChatDatabaseRepository {
       'name',
       'platform',
       'paired_at',
+      // Schema 10: presence snapshot columns, appended at the end.
+      'online',
+      'last_seen_at',
     ],
     'remote_turn_cursor_rows': [
       'turn_id',

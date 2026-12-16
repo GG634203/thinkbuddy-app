@@ -20319,4 +20319,97 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteCancel => 'Отмена';
+
+  @override
+  String get remoteDevicesStatusUnavailable =>
+      'Статус компьютеров временно недоступен.';
+
+  @override
+  String get remoteDeviceOnline => 'В сети';
+
+  @override
+  String get remoteDeviceOffline => 'Не в сети';
+
+  @override
+  String get remoteDeviceUnknown => 'Статус неизвестен';
+
+  @override
+  String get remoteDeviceCurrent => 'Подключено';
+
+  @override
+  String get remoteFilesTitle => 'Файлы на компьютере';
+
+  @override
+  String get remoteFilesOpen => 'Файлы';
+
+  @override
+  String get remoteFilesEmpty => 'Папка пуста';
+
+  @override
+  String get remoteFilesTruncated => 'Показаны только первые 2000 элементов';
+
+  @override
+  String get remoteFilesParent => 'Родительская папка';
+
+  @override
+  String get remoteFilesPathHint => 'Абсолютный путь на компьютере';
+
+  @override
+  String get remoteFilesGo => 'Перейти';
+
+  @override
+  String get remoteFilesShowHidden => 'Показать скрытые файлы';
+
+  @override
+  String get remoteFilesHideHidden => 'Скрыть скрытые файлы';
+
+  @override
+  String get remoteFilesErrorInvalidPath => 'Недопустимый путь';
+
+  @override
+  String get remoteFilesErrorUnreachable =>
+      'Нет доступа к файлу (возможно, он вне доступных папок компьютера)';
+
+  @override
+  String get remoteFilesErrorTooLarge => 'Файл слишком большой';
+
+  @override
+  String get remoteFilesErrorTimeout => 'Компьютер не отвечает';
+
+  @override
+  String get remoteFilesErrorBusy => 'Компьютер занят, попробуйте позже';
+
+  @override
+  String get remoteFilesErrorNetwork => 'Ошибка сети, попробуйте снова';
+
+  @override
+  String get remoteFilesErrorUnauthorized =>
+      'Ошибка авторизации, попробуйте снова';
+
+  @override
+  String get remoteFilesErrorMalformed => 'Непонятный ответ компьютера';
+
+  @override
+  String get remoteFilesErrorCancelled => 'Отменено';
+
+  @override
+  String get remoteFilesDownload => 'Скачать';
+
+  @override
+  String get remoteFilesDownloading => 'Загрузка…';
+
+  @override
+  String get remoteFilesDownloaded => 'Сохранено';
+
+  @override
+  String get remoteFilesDownloadFailed => 'Ошибка загрузки';
+
+  @override
+  String get remoteFilesPreviewTruncated => 'Показаны первые 64 КБ';
+
+  @override
+  String get remoteFilesPreviewTitle => 'Просмотр';
+
+  @override
+  String get remoteFilesLoading => 'Загрузка…';
 }

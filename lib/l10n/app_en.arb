@@ -25908,5 +25908,125 @@
   },
   "@remoteCancel": {
     "description": "Generic cancel button in the unpair dialog."
+  },
+  "remoteDevicesStatusUnavailable": "Computer status is temporarily unavailable.",
+  "@remoteDevicesStatusUnavailable": {
+    "description": "Banner on the devices page when GET /relay/devices failed (502/network)."
+  },
+  "remoteDeviceOnline": "Online",
+  "@remoteDeviceOnline": {
+    "description": "Status label: the desktop currently has a live relay connection."
+  },
+  "remoteDeviceOffline": "Offline",
+  "@remoteDeviceOffline": {
+    "description": "Status label: the desktop was seen before and is now offline."
+  },
+  "remoteDeviceUnknown": "Status unknown",
+  "@remoteDeviceUnknown": {
+    "description": "Status label: the desktop has never reported presence yet."
+  },
+  "remoteDeviceCurrent": "Connected",
+  "@remoteDeviceCurrent": {
+    "description": "Badge on the desktop row the single /ws/phone socket is currently on."
+  },
+  "remoteFilesTitle": "Files on computer",
+  "@remoteFilesTitle": {
+    "description": "Title of the remote file browser page."
+  },
+  "remoteFilesOpen": "Files",
+  "@remoteFilesOpen": {
+    "description": "Tooltip of the button that opens the remote file browser from the chat page."
+  },
+  "remoteFilesEmpty": "This folder is empty",
+  "@remoteFilesEmpty": {
+    "description": "Placeholder when a listed remote directory has no visible entries."
+  },
+  "remoteFilesTruncated": "Only the first 2000 items are shown",
+  "@remoteFilesTruncated": {
+    "description": "Footer hint when the desktop truncated a directory listing."
+  },
+  "remoteFilesParent": "Parent folder",
+  "@remoteFilesParent": {
+    "description": "Button that goes to the parent directory."
+  },
+  "remoteFilesPathHint": "Absolute path on the computer",
+  "@remoteFilesPathHint": {
+    "description": "Hint of the path field in the remote file browser."
+  },
+  "remoteFilesGo": "Go",
+  "@remoteFilesGo": {
+    "description": "Button that navigates to the path typed in the path field."
+  },
+  "remoteFilesShowHidden": "Show hidden files",
+  "@remoteFilesShowHidden": {
+    "description": "Toggle tooltip: include dot-files in the remote listing."
+  },
+  "remoteFilesHideHidden": "Hide hidden files",
+  "@remoteFilesHideHidden": {
+    "description": "Toggle tooltip: exclude dot-files from the remote listing again."
+  },
+  "remoteFilesErrorInvalidPath": "Invalid path",
+  "@remoteFilesErrorInvalidPath": {
+    "description": "Error shown for HTTP 400 invalid_relay_path (never retried)."
+  },
+  "remoteFilesErrorUnreachable": "Can't access this file (it may be outside the folders shared by the computer)",
+  "@remoteFilesErrorUnreachable": {
+    "description": "Unified message for HTTP 502: the relay does not say whether the file is missing or outside the allowed roots."
+  },
+  "remoteFilesErrorTooLarge": "File is too large",
+  "@remoteFilesErrorTooLarge": {
+    "description": "Error shown for HTTP 413 (response above 1 GiB, never retried)."
+  },
+  "remoteFilesErrorTimeout": "The computer didn't respond",
+  "@remoteFilesErrorTimeout": {
+    "description": "Error shown for HTTP 504: desktop did not return headers within 60s."
+  },
+  "remoteFilesErrorBusy": "The computer is busy, try again",
+  "@remoteFilesErrorBusy": {
+    "description": "Error shown for HTTP 503: relay queue to the desktop is full."
+  },
+  "remoteFilesErrorNetwork": "Network problem, try again",
+  "@remoteFilesErrorNetwork": {
+    "description": "Error shown on a transport failure against the relay."
+  },
+  "remoteFilesErrorUnauthorized": "Authorization failed, try again",
+  "@remoteFilesErrorUnauthorized": {
+    "description": "Error shown for HTTP 401/403 on the file tunnel."
+  },
+  "remoteFilesErrorMalformed": "Unexpected response from the computer",
+  "@remoteFilesErrorMalformed": {
+    "description": "Error shown when a 2xx body cannot be parsed."
+  },
+  "remoteFilesErrorCancelled": "Cancelled",
+  "@remoteFilesErrorCancelled": {
+    "description": "Error shown when a transfer was cancelled because the page closed."
+  },
+  "remoteFilesDownload": "Download",
+  "@remoteFilesDownload": {
+    "description": "Action that downloads a file onto the phone."
+  },
+  "remoteFilesDownloading": "Downloading…",
+  "@remoteFilesDownloading": {
+    "description": "Label while a file download is in progress."
+  },
+  "remoteFilesDownloaded": "Saved",
+  "@remoteFilesDownloaded": {
+    "description": "Snackbar after a file finished downloading."
+  },
+  "remoteFilesDownloadFailed": "Download failed",
+  "@remoteFilesDownloadFailed": {
+    "description": "Prefix shown when a download could not finish."
+  },
+  "remoteFilesPreviewTruncated": "Showing the first 64 KB",
+  "@remoteFilesPreviewTruncated": {
+    "description": "Banner above a text preview cut at 64 KiB."
+  },
+  "remoteFilesPreviewTitle": "Preview",
+  "@remoteFilesPreviewTitle": {
+    "description": "Title of the in-app text/image preview page."
+  },
+  "remoteFilesLoading": "Loading…",
+  "@remoteFilesLoading": {
+    "description": "Placeholder while a remote directory listing is loading."
   }
 }

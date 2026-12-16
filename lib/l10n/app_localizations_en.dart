@@ -19966,4 +19966,97 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteCancel => 'Cancel';
+
+  @override
+  String get remoteDevicesStatusUnavailable =>
+      'Computer status is temporarily unavailable.';
+
+  @override
+  String get remoteDeviceOnline => 'Online';
+
+  @override
+  String get remoteDeviceOffline => 'Offline';
+
+  @override
+  String get remoteDeviceUnknown => 'Status unknown';
+
+  @override
+  String get remoteDeviceCurrent => 'Connected';
+
+  @override
+  String get remoteFilesTitle => 'Files on computer';
+
+  @override
+  String get remoteFilesOpen => 'Files';
+
+  @override
+  String get remoteFilesEmpty => 'This folder is empty';
+
+  @override
+  String get remoteFilesTruncated => 'Only the first 2000 items are shown';
+
+  @override
+  String get remoteFilesParent => 'Parent folder';
+
+  @override
+  String get remoteFilesPathHint => 'Absolute path on the computer';
+
+  @override
+  String get remoteFilesGo => 'Go';
+
+  @override
+  String get remoteFilesShowHidden => 'Show hidden files';
+
+  @override
+  String get remoteFilesHideHidden => 'Hide hidden files';
+
+  @override
+  String get remoteFilesErrorInvalidPath => 'Invalid path';
+
+  @override
+  String get remoteFilesErrorUnreachable =>
+      'Can\'t access this file (it may be outside the folders shared by the computer)';
+
+  @override
+  String get remoteFilesErrorTooLarge => 'File is too large';
+
+  @override
+  String get remoteFilesErrorTimeout => 'The computer didn\'t respond';
+
+  @override
+  String get remoteFilesErrorBusy => 'The computer is busy, try again';
+
+  @override
+  String get remoteFilesErrorNetwork => 'Network problem, try again';
+
+  @override
+  String get remoteFilesErrorUnauthorized => 'Authorization failed, try again';
+
+  @override
+  String get remoteFilesErrorMalformed =>
+      'Unexpected response from the computer';
+
+  @override
+  String get remoteFilesErrorCancelled => 'Cancelled';
+
+  @override
+  String get remoteFilesDownload => 'Download';
+
+  @override
+  String get remoteFilesDownloading => 'Downloading…';
+
+  @override
+  String get remoteFilesDownloaded => 'Saved';
+
+  @override
+  String get remoteFilesDownloadFailed => 'Download failed';
+
+  @override
+  String get remoteFilesPreviewTruncated => 'Showing the first 64 KB';
+
+  @override
+  String get remoteFilesPreviewTitle => 'Preview';
+
+  @override
+  String get remoteFilesLoading => 'Loading…';
 }

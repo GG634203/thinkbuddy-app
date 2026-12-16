@@ -19361,4 +19361,95 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteCancel => '취소';
+
+  @override
+  String get remoteDevicesStatusUnavailable => '컴퓨터 상태를 일시적으로 확인할 수 없습니다.';
+
+  @override
+  String get remoteDeviceOnline => '온라인';
+
+  @override
+  String get remoteDeviceOffline => '오프라인';
+
+  @override
+  String get remoteDeviceUnknown => '상태 알 수 없음';
+
+  @override
+  String get remoteDeviceCurrent => '연결됨';
+
+  @override
+  String get remoteFilesTitle => '컴퓨터의 파일';
+
+  @override
+  String get remoteFilesOpen => '파일';
+
+  @override
+  String get remoteFilesEmpty => '빈 폴더입니다';
+
+  @override
+  String get remoteFilesTruncated => '처음 2000개 항목만 표시됩니다';
+
+  @override
+  String get remoteFilesParent => '상위 폴더';
+
+  @override
+  String get remoteFilesPathHint => '컴퓨터의 절대 경로';
+
+  @override
+  String get remoteFilesGo => '이동';
+
+  @override
+  String get remoteFilesShowHidden => '숨김 파일 표시';
+
+  @override
+  String get remoteFilesHideHidden => '숨김 파일 숨기기';
+
+  @override
+  String get remoteFilesErrorInvalidPath => '잘못된 경로';
+
+  @override
+  String get remoteFilesErrorUnreachable =>
+      '이 파일에 접근할 수 없습니다 (컴퓨터가 공유한 폴더 밖에 있을 수 있음)';
+
+  @override
+  String get remoteFilesErrorTooLarge => '파일이 너무 큽니다';
+
+  @override
+  String get remoteFilesErrorTimeout => '컴퓨터가 응답하지 않습니다';
+
+  @override
+  String get remoteFilesErrorBusy => '컴퓨터가 바쁩니다. 잠시 후 다시 시도하세요';
+
+  @override
+  String get remoteFilesErrorNetwork => '네트워크 문제입니다. 다시 시도하세요';
+
+  @override
+  String get remoteFilesErrorUnauthorized => '인증에 실패했습니다. 다시 시도하세요';
+
+  @override
+  String get remoteFilesErrorMalformed => '컴퓨터의 응답을 해석할 수 없습니다';
+
+  @override
+  String get remoteFilesErrorCancelled => '취소됨';
+
+  @override
+  String get remoteFilesDownload => '다운로드';
+
+  @override
+  String get remoteFilesDownloading => '다운로드 중…';
+
+  @override
+  String get remoteFilesDownloaded => '저장됨';
+
+  @override
+  String get remoteFilesDownloadFailed => '다운로드 실패';
+
+  @override
+  String get remoteFilesPreviewTruncated => '앞부분 64 KB만 표시';
+
+  @override
+  String get remoteFilesPreviewTitle => '미리보기';
+
+  @override
+  String get remoteFilesLoading => '불러오는 중…';
 }

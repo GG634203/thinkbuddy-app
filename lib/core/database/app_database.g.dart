@@ -17206,8 +17206,39 @@ class $RemotePairedDesktopRowsTable extends RemotePairedDesktopRows
       ).withConverter<DateTime>(
         $RemotePairedDesktopRowsTable.$converterpairedAt,
       );
+  static const VerificationMeta _onlineMeta = const VerificationMeta('online');
   @override
-  List<GeneratedColumn> get $columns => [deviceId, name, platform, pairedAt];
+  late final GeneratedColumn<bool> online = GeneratedColumn<bool>(
+    'online',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("online" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<DateTime?, int> lastSeenAt =
+      GeneratedColumn<int>(
+        'last_seen_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      ).withConverter<DateTime?>(
+        $RemotePairedDesktopRowsTable.$converterlastSeenAtn,
+      );
+  @override
+  List<GeneratedColumn> get $columns => [
+    deviceId,
+    name,
+    platform,
+    pairedAt,
+    online,
+    lastSeenAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -17240,6 +17271,12 @@ class $RemotePairedDesktopRowsTable extends RemotePairedDesktopRows
         platform.isAcceptableOrUnknown(data['platform']!, _platformMeta),
       );
     }
+    if (data.containsKey('online')) {
+      context.handle(
+        _onlineMeta,
+        online.isAcceptableOrUnknown(data['online']!, _onlineMeta),
+      );
+    }
     return context;
   }
 
@@ -17267,6 +17304,16 @@ class $RemotePairedDesktopRowsTable extends RemotePairedDesktopRows
           data['${effectivePrefix}paired_at'],
         )!,
       ),
+      online: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}online'],
+      )!,
+      lastSeenAt: $RemotePairedDesktopRowsTable.$converterlastSeenAtn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.int,
+          data['${effectivePrefix}last_seen_at'],
+        ),
+      ),
     );
   }
 
@@ -17277,6 +17324,10 @@ class $RemotePairedDesktopRowsTable extends RemotePairedDesktopRows
 
   static TypeConverter<DateTime, int> $converterpairedAt =
       const MicrosecondDateTimeConverter();
+  static TypeConverter<DateTime, int> $converterlastSeenAt =
+      const MicrosecondDateTimeConverter();
+  static TypeConverter<DateTime?, int?> $converterlastSeenAtn =
+      NullAwareTypeConverter.wrap($converterlastSeenAt);
 }
 
 class RemotePairedDesktopRow extends DataClass
@@ -17285,19 +17336,33 @@ class RemotePairedDesktopRow extends DataClass
   final String deviceId;
 
   /// Human label shown on the devices page (`phone_label` is ours, this is
-  /// the computer's).
+  /// the computer's). Refreshed from `GET /relay/devices` once the desktop has
+  /// announced a name.
   final String name;
 
-  /// `windows` / `macos` / `linux`, as reported by `/relay/pairing/verify`.
+  /// `windows` / `macos` / `linux`, as refreshed from `GET /relay/devices`.
   final String platform;
 
   /// When the pairing was first created (`created_at` from the relay).
   final DateTime pairedAt;
+
+  /// v10: online snapshot. Written from `GET /relay/devices` (for every row)
+  /// and from `relay.presence` on the live socket (for the connected row only).
+  /// `false` is also the migration default; the UI treats a never-observed row
+  /// as "unknown", not as "the computer is off".
+  final bool online;
+
+  /// v10: last time the desktop was observed online, from
+  /// `relay.presence{online:true, ts}` where `ts` is epoch **seconds** — never
+  /// the local arrival time of the frame. Null until the first online presence.
+  final DateTime? lastSeenAt;
   const RemotePairedDesktopRow({
     required this.deviceId,
     required this.name,
     required this.platform,
     required this.pairedAt,
+    required this.online,
+    this.lastSeenAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -17310,6 +17375,12 @@ class RemotePairedDesktopRow extends DataClass
         $RemotePairedDesktopRowsTable.$converterpairedAt.toSql(pairedAt),
       );
     }
+    map['online'] = Variable<bool>(online);
+    if (!nullToAbsent || lastSeenAt != null) {
+      map['last_seen_at'] = Variable<int>(
+        $RemotePairedDesktopRowsTable.$converterlastSeenAtn.toSql(lastSeenAt),
+      );
+    }
     return map;
   }
 
@@ -17319,6 +17390,10 @@ class RemotePairedDesktopRow extends DataClass
       name: Value(name),
       platform: Value(platform),
       pairedAt: Value(pairedAt),
+      online: Value(online),
+      lastSeenAt: lastSeenAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSeenAt),
     );
   }
 
@@ -17332,6 +17407,8 @@ class RemotePairedDesktopRow extends DataClass
       name: serializer.fromJson<String>(json['name']),
       platform: serializer.fromJson<String>(json['platform']),
       pairedAt: serializer.fromJson<DateTime>(json['pairedAt']),
+      online: serializer.fromJson<bool>(json['online']),
+      lastSeenAt: serializer.fromJson<DateTime?>(json['lastSeenAt']),
     );
   }
   @override
@@ -17342,6 +17419,8 @@ class RemotePairedDesktopRow extends DataClass
       'name': serializer.toJson<String>(name),
       'platform': serializer.toJson<String>(platform),
       'pairedAt': serializer.toJson<DateTime>(pairedAt),
+      'online': serializer.toJson<bool>(online),
+      'lastSeenAt': serializer.toJson<DateTime?>(lastSeenAt),
     };
   }
 
@@ -17350,11 +17429,15 @@ class RemotePairedDesktopRow extends DataClass
     String? name,
     String? platform,
     DateTime? pairedAt,
+    bool? online,
+    Value<DateTime?> lastSeenAt = const Value.absent(),
   }) => RemotePairedDesktopRow(
     deviceId: deviceId ?? this.deviceId,
     name: name ?? this.name,
     platform: platform ?? this.platform,
     pairedAt: pairedAt ?? this.pairedAt,
+    online: online ?? this.online,
+    lastSeenAt: lastSeenAt.present ? lastSeenAt.value : this.lastSeenAt,
   );
   RemotePairedDesktopRow copyWithCompanion(
     RemotePairedDesktopRowsCompanion data,
@@ -17364,6 +17447,10 @@ class RemotePairedDesktopRow extends DataClass
       name: data.name.present ? data.name.value : this.name,
       platform: data.platform.present ? data.platform.value : this.platform,
       pairedAt: data.pairedAt.present ? data.pairedAt.value : this.pairedAt,
+      online: data.online.present ? data.online.value : this.online,
+      lastSeenAt: data.lastSeenAt.present
+          ? data.lastSeenAt.value
+          : this.lastSeenAt,
     );
   }
 
@@ -17373,13 +17460,16 @@ class RemotePairedDesktopRow extends DataClass
           ..write('deviceId: $deviceId, ')
           ..write('name: $name, ')
           ..write('platform: $platform, ')
-          ..write('pairedAt: $pairedAt')
+          ..write('pairedAt: $pairedAt, ')
+          ..write('online: $online, ')
+          ..write('lastSeenAt: $lastSeenAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(deviceId, name, platform, pairedAt);
+  int get hashCode =>
+      Object.hash(deviceId, name, platform, pairedAt, online, lastSeenAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -17387,7 +17477,9 @@ class RemotePairedDesktopRow extends DataClass
           other.deviceId == this.deviceId &&
           other.name == this.name &&
           other.platform == this.platform &&
-          other.pairedAt == this.pairedAt);
+          other.pairedAt == this.pairedAt &&
+          other.online == this.online &&
+          other.lastSeenAt == this.lastSeenAt);
 }
 
 class RemotePairedDesktopRowsCompanion
@@ -17396,12 +17488,16 @@ class RemotePairedDesktopRowsCompanion
   final Value<String> name;
   final Value<String> platform;
   final Value<DateTime> pairedAt;
+  final Value<bool> online;
+  final Value<DateTime?> lastSeenAt;
   final Value<int> rowid;
   const RemotePairedDesktopRowsCompanion({
     this.deviceId = const Value.absent(),
     this.name = const Value.absent(),
     this.platform = const Value.absent(),
     this.pairedAt = const Value.absent(),
+    this.online = const Value.absent(),
+    this.lastSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemotePairedDesktopRowsCompanion.insert({
@@ -17409,6 +17505,8 @@ class RemotePairedDesktopRowsCompanion
     this.name = const Value.absent(),
     this.platform = const Value.absent(),
     required DateTime pairedAt,
+    this.online = const Value.absent(),
+    this.lastSeenAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : deviceId = Value(deviceId),
        pairedAt = Value(pairedAt);
@@ -17417,6 +17515,8 @@ class RemotePairedDesktopRowsCompanion
     Expression<String>? name,
     Expression<String>? platform,
     Expression<int>? pairedAt,
+    Expression<bool>? online,
+    Expression<int>? lastSeenAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -17424,6 +17524,8 @@ class RemotePairedDesktopRowsCompanion
       if (name != null) 'name': name,
       if (platform != null) 'platform': platform,
       if (pairedAt != null) 'paired_at': pairedAt,
+      if (online != null) 'online': online,
+      if (lastSeenAt != null) 'last_seen_at': lastSeenAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -17433,6 +17535,8 @@ class RemotePairedDesktopRowsCompanion
     Value<String>? name,
     Value<String>? platform,
     Value<DateTime>? pairedAt,
+    Value<bool>? online,
+    Value<DateTime?>? lastSeenAt,
     Value<int>? rowid,
   }) {
     return RemotePairedDesktopRowsCompanion(
@@ -17440,6 +17544,8 @@ class RemotePairedDesktopRowsCompanion
       name: name ?? this.name,
       platform: platform ?? this.platform,
       pairedAt: pairedAt ?? this.pairedAt,
+      online: online ?? this.online,
+      lastSeenAt: lastSeenAt ?? this.lastSeenAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -17461,6 +17567,16 @@ class RemotePairedDesktopRowsCompanion
         $RemotePairedDesktopRowsTable.$converterpairedAt.toSql(pairedAt.value),
       );
     }
+    if (online.present) {
+      map['online'] = Variable<bool>(online.value);
+    }
+    if (lastSeenAt.present) {
+      map['last_seen_at'] = Variable<int>(
+        $RemotePairedDesktopRowsTable.$converterlastSeenAtn.toSql(
+          lastSeenAt.value,
+        ),
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -17474,6 +17590,8 @@ class RemotePairedDesktopRowsCompanion
           ..write('name: $name, ')
           ..write('platform: $platform, ')
           ..write('pairedAt: $pairedAt, ')
+          ..write('online: $online, ')
+          ..write('lastSeenAt: $lastSeenAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -17635,6 +17753,9 @@ class RemoteTurnCursorRow extends DataClass
   /// Desktop-generated turn id. It only exists once the first `stream_event`
   /// arrives, which is why a brand-new turn has no cursor row yet.
   final String turnId;
+
+  /// The desktop this turn ran on; a cursor is only resumable on the machine
+  /// that created the turn.
   final String deviceId;
 
   /// Max `seq` received for [turnId]; `0` before the first frame.
@@ -30147,6 +30268,8 @@ typedef $$RemotePairedDesktopRowsTableCreateCompanionBuilder =
       Value<String> name,
       Value<String> platform,
       required DateTime pairedAt,
+      Value<bool> online,
+      Value<DateTime?> lastSeenAt,
       Value<int> rowid,
     });
 typedef $$RemotePairedDesktopRowsTableUpdateCompanionBuilder =
@@ -30155,6 +30278,8 @@ typedef $$RemotePairedDesktopRowsTableUpdateCompanionBuilder =
       Value<String> name,
       Value<String> platform,
       Value<DateTime> pairedAt,
+      Value<bool> online,
+      Value<DateTime?> lastSeenAt,
       Value<int> rowid,
     });
 
@@ -30187,6 +30312,17 @@ class $$RemotePairedDesktopRowsTableFilterComposer
         column: $table.pairedAt,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
+
+  ColumnFilters<bool> get online => $composableBuilder(
+    column: $table.online,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<DateTime?, DateTime, int> get lastSeenAt =>
+      $composableBuilder(
+        column: $table.lastSeenAt,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
 }
 
 class $$RemotePairedDesktopRowsTableOrderingComposer
@@ -30217,6 +30353,16 @@ class $$RemotePairedDesktopRowsTableOrderingComposer
     column: $table.pairedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get online => $composableBuilder(
+    column: $table.online,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSeenAt => $composableBuilder(
+    column: $table.lastSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RemotePairedDesktopRowsTableAnnotationComposer
@@ -30239,6 +30385,15 @@ class $$RemotePairedDesktopRowsTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<DateTime, int> get pairedAt =>
       $composableBuilder(column: $table.pairedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get online =>
+      $composableBuilder(column: $table.online, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<DateTime?, int> get lastSeenAt =>
+      $composableBuilder(
+        column: $table.lastSeenAt,
+        builder: (column) => column,
+      );
 }
 
 class $$RemotePairedDesktopRowsTableTableManager
@@ -30291,12 +30446,16 @@ class $$RemotePairedDesktopRowsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> platform = const Value.absent(),
                 Value<DateTime> pairedAt = const Value.absent(),
+                Value<bool> online = const Value.absent(),
+                Value<DateTime?> lastSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotePairedDesktopRowsCompanion(
                 deviceId: deviceId,
                 name: name,
                 platform: platform,
                 pairedAt: pairedAt,
+                online: online,
+                lastSeenAt: lastSeenAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -30305,12 +30464,16 @@ class $$RemotePairedDesktopRowsTableTableManager
                 Value<String> name = const Value.absent(),
                 Value<String> platform = const Value.absent(),
                 required DateTime pairedAt,
+                Value<bool> online = const Value.absent(),
+                Value<DateTime?> lastSeenAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemotePairedDesktopRowsCompanion.insert(
                 deviceId: deviceId,
                 name: name,
                 platform: platform,
                 pairedAt: pairedAt,
+                online: online,
+                lastSeenAt: lastSeenAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

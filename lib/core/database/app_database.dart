@@ -861,14 +861,15 @@ class AppDatabase extends _$AppDatabase {
   // schema 4 was never published. Schema 6 adds media creation records.
   // Schema 7 indexes generation runs by target revision. Schema 8 adds the
   // usage ledger and a message time index. Schema 9 adds the remote-control
-  // tables (paired desktops, turn cursors, command outbox). Every version
-  // outside [publishedSchemaVersions] belongs to an unpublished or future
-  // format and is rejected.
-  static const currentSchemaVersion = 9;
+  // tables (paired desktops, turn cursors, command outbox). Schema 10 adds the
+  // online/last-seen presence columns to the paired-desktop table. Every
+  // version outside [publishedSchemaVersions] belongs to an unpublished or
+  // future format and is rejected.
+  static const currentSchemaVersion = 10;
 
   /// Every schema that has ever shipped. A file at any of these can be
   /// upgraded by `SchemaMigrations`; anything else is rejected outright.
-  static const publishedSchemaVersions = <int>{1, 2, 3, 5, 6, 7, 8, 9};
+  static const publishedSchemaVersions = <int>{1, 2, 3, 5, 6, 7, 8, 9, 10};
 
   /// Whether a live application connection may use a file as-is: either freshly
   /// created (0) or already at the current schema.
@@ -1242,6 +1243,21 @@ FROM probe;
       await m.createTable(schema.remotePairedDesktopRows);
       await m.createTable(schema.remoteTurnCursorRows);
       await m.createTable(schema.remoteOutboxRows);
+    },
+    from9To10: (m, schema) async {
+      // Purely additive: two columns at the end of the paired-desktop table.
+      // Both carry a default/null so no row needs a backfill and the column
+      // order matches a fresh createAll (chat_database_repository validates it).
+      await _addMissingColumn(
+        m,
+        schema.remotePairedDesktopRows,
+        schema.remotePairedDesktopRows.online,
+      );
+      await _addMissingColumn(
+        m,
+        schema.remotePairedDesktopRows,
+        schema.remotePairedDesktopRows.lastSeenAt,
+      );
     },
   );
 

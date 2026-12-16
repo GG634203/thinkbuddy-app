@@ -20078,4 +20078,97 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteCancel => 'İptal';
+
+  @override
+  String get remoteDevicesStatusUnavailable =>
+      'Bilgisayar durumu geçici olarak kullanılamıyor.';
+
+  @override
+  String get remoteDeviceOnline => 'Çevrimiçi';
+
+  @override
+  String get remoteDeviceOffline => 'Çevrimdışı';
+
+  @override
+  String get remoteDeviceUnknown => 'Durum bilinmiyor';
+
+  @override
+  String get remoteDeviceCurrent => 'Bağlı';
+
+  @override
+  String get remoteFilesTitle => 'Bilgisayardaki dosyalar';
+
+  @override
+  String get remoteFilesOpen => 'Dosyalar';
+
+  @override
+  String get remoteFilesEmpty => 'Bu klasör boş';
+
+  @override
+  String get remoteFilesTruncated => 'Yalnızca ilk 2000 öğe gösteriliyor';
+
+  @override
+  String get remoteFilesParent => 'Üst klasör';
+
+  @override
+  String get remoteFilesPathHint => 'Bilgisayardaki mutlak yol';
+
+  @override
+  String get remoteFilesGo => 'Git';
+
+  @override
+  String get remoteFilesShowHidden => 'Gizli dosyaları göster';
+
+  @override
+  String get remoteFilesHideHidden => 'Gizli dosyaları gizle';
+
+  @override
+  String get remoteFilesErrorInvalidPath => 'Geçersiz yol';
+
+  @override
+  String get remoteFilesErrorUnreachable =>
+      'Bu dosyaya erişilemiyor (bilgisayarın paylaştığı klasörlerin dışında olabilir)';
+
+  @override
+  String get remoteFilesErrorTooLarge => 'Dosya çok büyük';
+
+  @override
+  String get remoteFilesErrorTimeout => 'Bilgisayar yanıt vermedi';
+
+  @override
+  String get remoteFilesErrorBusy => 'Bilgisayar meşgul, sonra tekrar deneyin';
+
+  @override
+  String get remoteFilesErrorNetwork => 'Ağ sorunu, tekrar deneyin';
+
+  @override
+  String get remoteFilesErrorUnauthorized =>
+      'Yetkilendirme başarısız, tekrar deneyin';
+
+  @override
+  String get remoteFilesErrorMalformed => 'Bilgisayardan beklenmeyen yanıt';
+
+  @override
+  String get remoteFilesErrorCancelled => 'İptal edildi';
+
+  @override
+  String get remoteFilesDownload => 'İndir';
+
+  @override
+  String get remoteFilesDownloading => 'İndiriliyor…';
+
+  @override
+  String get remoteFilesDownloaded => 'Kaydedildi';
+
+  @override
+  String get remoteFilesDownloadFailed => 'İndirme başarısız';
+
+  @override
+  String get remoteFilesPreviewTruncated => 'Yalnızca ilk 64 KB gösteriliyor';
+
+  @override
+  String get remoteFilesPreviewTitle => 'Önizleme';
+
+  @override
+  String get remoteFilesLoading => 'Yükleniyor…';
 }

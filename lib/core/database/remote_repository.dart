@@ -9,6 +9,8 @@ class PairedDesktop {
     required this.name,
     required this.platform,
     required this.pairedAt,
+    this.online = false,
+    this.lastSeenAt,
   });
 
   /// The desktop's relay device id — `d=` on `/ws/phone`.
@@ -16,6 +18,14 @@ class PairedDesktop {
   final String name;
   final String platform;
   final DateTime pairedAt;
+
+  /// Last known online snapshot. `false` may mean "offline" or "never
+  /// observed"; [lastSeenAt] tells them apart.
+  final bool online;
+
+  /// Last time the desktop was observed online (`relay.presence.ts`), or null
+  /// when it has never been seen online.
+  final DateTime? lastSeenAt;
 
   String get displayName => name.isEmpty ? deviceId : name;
 }
@@ -58,8 +68,9 @@ class PendingCommand {
 
 /// Reads and writes the three remote-control tables.
 ///
-/// Deliberately narrow: M1's devices page reads only this local data (no
-/// `GET /relay/devices`), which is what keeps it working in airplane mode.
+/// The paired-desktop table is the local, authoritative set. `GET /relay/devices`
+/// only refreshes columns on rows that already exist here — it never inserts a
+/// desktop this phone has not paired with (tapping it could not connect).
 class RemoteRepository {
   RemoteRepository(this._db);
 
@@ -70,16 +81,7 @@ class RemoteRepository {
     final query = _db.select(_db.remotePairedDesktopRows)
       ..orderBy([(row) => OrderingTerm.desc(row.pairedAt)]);
     return query.watch().map(
-      (rows) => rows
-          .map(
-            (row) => PairedDesktop(
-              deviceId: row.deviceId,
-              name: row.name,
-              platform: row.platform,
-              pairedAt: row.pairedAt,
-            ),
-          )
-          .toList(growable: false),
+      (rows) => rows.map(_desktopOf).toList(growable: false),
     );
   }
 
@@ -87,32 +89,20 @@ class RemoteRepository {
     final rows = await (_db.select(
       _db.remotePairedDesktopRows,
     )..orderBy([(row) => OrderingTerm.desc(row.pairedAt)])).get();
-    return rows
-        .map(
-          (row) => PairedDesktop(
-            deviceId: row.deviceId,
-            name: row.name,
-            platform: row.platform,
-            pairedAt: row.pairedAt,
-          ),
-        )
-        .toList(growable: false);
+    return rows.map(_desktopOf).toList(growable: false);
   }
 
   Future<PairedDesktop?> findDesktop(String deviceId) async {
     final row = await (_db.select(
       _db.remotePairedDesktopRows,
     )..where((t) => t.deviceId.equals(deviceId))).getSingleOrNull();
-    if (row == null) return null;
-    return PairedDesktop(
-      deviceId: row.deviceId,
-      name: row.name,
-      platform: row.platform,
-      pairedAt: row.pairedAt,
-    );
+    return row == null ? null : _desktopOf(row);
   }
 
   /// Upsert: re-pairing an already known desktop must not fail or duplicate.
+  ///
+  /// Presence columns keep their defaults on insert; a re-pair resets them,
+  /// which is honest — the next snapshot or frame fills them again.
   Future<void> upsertDesktop({
     required String deviceId,
     required String name,
@@ -130,6 +120,65 @@ class RemoteRepository {
           ),
         );
   }
+
+  /// Applies one `GET /relay/devices` entry to an existing local row.
+  ///
+  /// `name`/`platform` come from the remote (the user may have renamed the
+  /// computer); `online` is the snapshot. Rows absent locally are left alone —
+  /// an UPDATE on a missing primary key affects zero rows on purpose, which is
+  /// what enforces "local is the authoritative set".
+  ///
+  /// An empty remote `name`/`platform` does not erase a better local value:
+  /// before the desktop has announced its name the list answers with `""`,
+  /// and overwriting a real name with an empty one would make the row worse.
+  Future<void> applyDeviceSnapshot({
+    required String deviceId,
+    required String name,
+    required String platform,
+    required bool online,
+  }) {
+    return (_db.update(_db.remotePairedDesktopRows)
+          ..where((t) => t.deviceId.equals(deviceId)))
+        .write(
+          RemotePairedDesktopRowsCompanion(
+            name: name.isEmpty ? const Value.absent() : Value(name),
+            platform: platform.isEmpty ? const Value.absent() : Value(platform),
+            online: Value(online),
+          ),
+        );
+  }
+
+  /// Updates the online flag (and, when the frame carries a real timestamp,
+  /// `lastSeenAt`) of one paired desktop.
+  ///
+  /// [lastSeenAt] must be derived from `relay.presence.ts` (epoch seconds), not
+  /// from the local clock: the frame's arrival time is not when the desktop was
+  /// last seen. `online:false` frames carry no `ts` and leave it untouched.
+  Future<void> updatePresence({
+    required String deviceId,
+    required bool online,
+    DateTime? lastSeenAt,
+  }) {
+    return (_db.update(_db.remotePairedDesktopRows)
+          ..where((t) => t.deviceId.equals(deviceId)))
+        .write(
+          RemotePairedDesktopRowsCompanion(
+            online: Value(online),
+            lastSeenAt: lastSeenAt == null
+                ? const Value.absent()
+                : Value(lastSeenAt),
+          ),
+        );
+  }
+
+  static PairedDesktop _desktopOf(RemotePairedDesktopRow row) => PairedDesktop(
+    deviceId: row.deviceId,
+    name: row.name,
+    platform: row.platform,
+    pairedAt: row.pairedAt,
+    online: row.online,
+    lastSeenAt: row.lastSeenAt,
+  );
 
   Future<void> removeDesktop(String deviceId) => (_db.delete(
     _db.remotePairedDesktopRows,

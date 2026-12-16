@@ -10,10 +10,16 @@ import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import 'generated_schema/schema.dart';
 import 'generated_schema/schema_v8.dart' as v8;
+import 'generated_schema/schema_v9.dart' as v9;
 
-/// Schema 9 adds the remote-control tables. It is purely additive, so the test
-/// checks three things: v8 data survives, the three tables exist with exactly
-/// the documented columns, and the upgraded file validates as v9.
+/// Schema 9 adds the remote-control tables (purely additive). Schema 10 adds
+/// `online` and `last_seen_at` to `remote_paired_desktop_rows` (also purely
+/// additive). The tests pin:
+/// * v8 data survives all the way to v10;
+/// * the three tables exist with exactly the documented columns;
+/// * a v9 database with a paired desktop upgrades to v10 with the row intact,
+///   `online = false` and `lastSeenAt = null`;
+/// * the upgraded file validates against the v10 snapshot.
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -37,7 +43,17 @@ void main() {
   File databasePath() =>
       File('${workspace.path}/${AppDatabase.databaseFileName}');
 
-  /// A real v8 file with one conversation and one message in it.
+  Future<void> checkpoint(File file) async {
+    final raw = sqlite.sqlite3.open(file.path);
+    try {
+      raw.execute('PRAGMA wal_checkpoint(TRUNCATE);');
+      raw.select('PRAGMA journal_mode = DELETE;');
+    } finally {
+      raw.close();
+    }
+  }
+
+  /// A real v8 file with one conversation in it.
   Future<File> createV8Database() async {
     final file = databasePath();
     final database = v8.DatabaseAtV8(NativeDatabase(file));
@@ -53,13 +69,25 @@ void main() {
     } finally {
       await database.close();
     }
-    final raw = sqlite.sqlite3.open(file.path);
+    await checkpoint(file);
+    return file;
+  }
+
+  /// A real v9 file with one paired desktop (and no online/last_seen_at yet).
+  Future<File> createV9Database() async {
+    final file = databasePath();
+    final database = v9.DatabaseAtV9(NativeDatabase(file));
     try {
-      raw.execute('PRAGMA wal_checkpoint(TRUNCATE);');
-      raw.select('PRAGMA journal_mode = DELETE;');
+      await database.customStatement('PRAGMA user_version = 9;');
+      await database.customStatement(
+        'INSERT INTO remote_paired_desktop_rows '
+        '(device_id, name, platform, paired_at) '
+        "VALUES ('m_desktop', '办公室台式', 'windows', 1700000000000);",
+      );
     } finally {
-      raw.close();
+      await database.close();
     }
+    await checkpoint(file);
     return file;
   }
 
@@ -78,16 +106,18 @@ void main() {
   bool tableExists(File file, String table) {
     final raw = sqlite.sqlite3.open(file.path, mode: sqlite.OpenMode.readOnly);
     try {
-      return raw.select(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name=?;",
-        [table],
-      ).isNotEmpty;
+      return raw
+          .select(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name=?;",
+            [table],
+          )
+          .isNotEmpty;
     } finally {
       raw.close();
     }
   }
 
-  test('v8 upgrades to v9 and keeps existing rows', () async {
+  test('v8 upgrades to the current schema and keeps existing rows', () async {
     final file = await createV8Database();
 
     final outcome = await ChatDatabaseRepository.migrateInstalledDatabase(file);
@@ -98,7 +128,7 @@ void main() {
 
     final raw = sqlite.sqlite3.open(file.path, mode: sqlite.OpenMode.readOnly);
     try {
-      expect(raw.userVersion, 9);
+      expect(raw.userVersion, AppDatabase.currentSchemaVersion);
       final titles = raw.select('SELECT title FROM conversation_rows;');
       expect(titles, hasLength(1));
       expect(titles.single['title'], 'Before schema 9');
@@ -108,17 +138,20 @@ void main() {
   });
 
   test(
-    'v9 creates the three remote-control tables with documented columns',
+    'the three remote-control tables have the documented v10 columns',
     () async {
       final file = await createV8Database();
       await ChatDatabaseRepository.migrateInstalledDatabase(file);
 
       expect(tableExists(file, 'remote_paired_desktop_rows'), isTrue);
-      expect(
-        columnsOf(file, 'remote_paired_desktop_rows'),
-        // M2 adds online/last_seen_at; M1 must not have them yet.
-        <String>['device_id', 'name', 'platform', 'paired_at'],
-      );
+      expect(columnsOf(file, 'remote_paired_desktop_rows'), <String>[
+        'device_id',
+        'name',
+        'platform',
+        'paired_at',
+        'online',
+        'last_seen_at',
+      ]);
 
       expect(tableExists(file, 'remote_turn_cursor_rows'), isTrue);
       expect(columnsOf(file, 'remote_turn_cursor_rows'), <String>[
@@ -140,8 +173,60 @@ void main() {
     },
   );
 
-  test('the upgraded file validates against the v9 snapshot', () async {
-    final file = await createV8Database();
+  test(
+    'v9 upgrades to v10: paired desktop survives, online=false, '
+    'lastSeenAt=null',
+    () async {
+      final file = await createV9Database();
+
+      final outcome = await ChatDatabaseRepository.migrateInstalledDatabase(
+        file,
+      );
+
+      expect(outcome.fromVersion, 9);
+      expect(outcome.toVersion, 10);
+      expect(outcome.upgraded, isTrue);
+
+      final raw = sqlite.sqlite3.open(
+        file.path,
+        mode: sqlite.OpenMode.readOnly,
+      );
+      try {
+        expect(raw.userVersion, 10);
+        final rows = raw.select(
+          'SELECT device_id, name, platform, paired_at, online, '
+          'last_seen_at FROM remote_paired_desktop_rows;',
+        );
+        expect(rows, hasLength(1));
+        final row = rows.single;
+        expect(row['device_id'], 'm_desktop');
+        expect(row['name'], '办公室台式');
+        expect(row['platform'], 'windows');
+        expect(row['paired_at'], 1700000000000);
+        expect(row['online'], 0);
+        expect(row['last_seen_at'], isNull);
+      } finally {
+        raw.close();
+      }
+
+      // The upgraded file must also read back through the live database with
+      // the Dart-level defaults applied.
+      final database = AppDatabase(NativeDatabase(file));
+      try {
+        final desktop = await database
+            .select(database.remotePairedDesktopRows)
+            .getSingle();
+        expect(desktop.deviceId, 'm_desktop');
+        expect(desktop.online, isFalse);
+        expect(desktop.lastSeenAt, isNull);
+      } finally {
+        await database.close();
+      }
+    },
+  );
+
+  test('the upgraded file validates against the v10 snapshot', () async {
+    final file = await createV9Database();
     await ChatDatabaseRepository.migrateInstalledDatabase(file);
 
     final database = AppDatabase(NativeDatabase(file));
@@ -156,7 +241,7 @@ void main() {
     }
   });
 
-  test('a fresh v9 database can store and resume a turn', () async {
+  test('a fresh v10 database can store and resume a turn', () async {
     final file = databasePath();
     final database = AppDatabase(NativeDatabase(file));
     try {
@@ -188,6 +273,12 @@ void main() {
       // 41 is what resume must send as after_seq (exclusive upstream).
       expect(cursor.lastSeq, 41);
       expect(cursor.sessionId, 's_1');
+
+      final desktop = await database
+          .select(database.remotePairedDesktopRows)
+          .getSingle();
+      expect(desktop.online, isFalse);
+      expect(desktop.lastSeenAt, isNull);
     } finally {
       await database.close();
     }

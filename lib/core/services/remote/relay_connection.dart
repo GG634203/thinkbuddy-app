@@ -78,33 +78,52 @@ class RelayClosePolicy {
   };
 }
 
-/// Exponential backoff with a cap.
+/// Exponential backoff with two separate ceilings.
+///
+/// The ordinary ceiling (`max`, 8s) exists so a Wi-Fi-to-cellular handover or
+/// ten seconds of airplane mode is followed by a reconnect within one airplane
+/// window: 1, 2, 4, 8, 8, 8… — 8s is already the longest wait, not 16 or 30.
+///
+/// `1013` is a different sentence from the relay: "you read too slowly, slow
+/// down". It keeps its own, much longer ceiling ([extendedMax], 60s) because
+/// an immediate retry after a slow-consumer drop is a second suicide. Sharing
+/// one ceiling between the two would either make recovery sluggish or make
+/// overload worse; both numbers are deliberate.
 class RelayBackoffPolicy {
   const RelayBackoffPolicy({
     this.initial = const Duration(seconds: 1),
     this.multiplier = 2,
-    this.max = const Duration(seconds: 30),
+    this.max = const Duration(seconds: 8),
     this.extendedMultiplier = 3,
+    this.extendedMax = const Duration(seconds: 60),
   });
 
   final Duration initial;
   final double multiplier;
+
+  /// Ceiling for transport failures (`1006`, `1011`, dial errors).
   final Duration max;
 
-  /// Multiplier applied on top of the normal delay for `1013`.
+  /// Multiplier applied for `1013`.
   final double extendedMultiplier;
+
+  /// Ceiling for `1013` overload backoff; deliberately not the same as [max].
+  final Duration extendedMax;
 
   Duration delayForAttempt(int attempt, {bool extended = false}) {
     final exponent = attempt <= 0 ? 0 : attempt;
     final scaled = initial.inMilliseconds * _pow(multiplier, exponent);
-    final bounded = scaled > max.inMilliseconds
-        ? max.inMilliseconds
-        : scaled.round();
-    if (!extended) return Duration(milliseconds: bounded);
-    final stretched = (bounded * extendedMultiplier).round();
+    if (!extended) {
+      return Duration(
+        milliseconds: scaled > max.inMilliseconds
+            ? max.inMilliseconds
+            : scaled.round(),
+      );
+    }
+    final stretched = (scaled * extendedMultiplier).round();
     return Duration(
-      milliseconds: stretched > max.inMilliseconds
-          ? max.inMilliseconds
+      milliseconds: stretched > extendedMax.inMilliseconds
+          ? extendedMax.inMilliseconds
           : stretched,
     );
   }
@@ -143,6 +162,7 @@ class RelayConnection {
     required RelaySocketConnector connector,
     this.helloTimeout = defaultHelloTimeout,
     this.backoff = const RelayBackoffPolicy(),
+    this.closeWaitTimeout = const Duration(seconds: 3),
     this.log,
   }) : _resolveTarget = resolveTarget,
        _connector = connector;
@@ -157,6 +177,10 @@ class RelayConnection {
   final RelaySocketConnector _connector;
   final Duration helloTimeout;
   final RelayBackoffPolicy backoff;
+
+  /// Upper bound on waiting for `socket.closed` while tearing down, so a peer
+  /// that never answers the close frame cannot stall a desktop switch forever.
+  final Duration closeWaitTimeout;
   final void Function(String message)? log;
 
   final StreamController<RemoteConnState> _states =
@@ -212,15 +236,32 @@ class RelayConnection {
 
   /// Dials [deviceId]. Safe to call repeatedly: an attempt already in flight
   /// wins, and a blocked connection refuses silently.
+  ///
+  /// A revoked pairing ([isPairingRevoked]) is **not** cleared here: `4003`
+  /// means the desktop no longer has this pair, so a "retry" tap must stay a
+  /// no-op on the network instead of silently hiding the "pair again" prompt.
+  /// Only a successful re-pair or an unpair calls [clearPairingRevoked].
   Future<void> connect(String deviceId) async {
     if (_disposed) return;
     if (_blocked) {
       log?.call('relay: connect ignored, blocked by 4029');
       return;
     }
+    if (_pairingRevoked) {
+      log?.call('relay: connect ignored, pairing revoked (4003)');
+      return;
+    }
     _deviceId = deviceId;
-    _pairingRevoked = false;
     await _open();
+  }
+
+  /// Clears [isPairingRevoked]. Called when the user pairs again or unpairs —
+  /// never by [connect].
+  void clearPairingRevoked() {
+    if (!_pairingRevoked) return;
+    _pairingRevoked = false;
+    _attempt = 0;
+    log?.call('relay: pairing-revoked flag cleared');
   }
 
   /// Sends a business frame, verbatim.
@@ -271,7 +312,7 @@ class RelayConnection {
 
   Future<void> _open() async {
     final deviceId = _deviceId;
-    if (_disposed || _blocked || deviceId == null) return;
+    if (_disposed || _blocked || _pairingRevoked || deviceId == null) return;
     if (_opening) return;
     _opening = true;
     final generation = ++_generation;
@@ -457,7 +498,7 @@ class RelayConnection {
   }
 
   void _scheduleRetry({required bool extended, RemoteConnState? nextState}) {
-    if (_disposed || _blocked) return;
+    if (_disposed || _blocked || _pairingRevoked) return;
     _reconnectTimer?.cancel();
     final delay = backoff.delayForAttempt(_attempt, extended: extended);
     _attempt++;
@@ -469,6 +510,13 @@ class RelayConnection {
     });
   }
 
+  /// Tears the current socket down and **waits for the close to finish**.
+  ///
+  /// Switching desktops relies on this ordering: the relay access log must show
+  /// the old `/ws/phone` ended before the next one dials (concurrent sockets per
+  /// account must peak at 1). `socket.close()` returning only means the close
+  /// frame was handed to the transport, so the `closed` future is awaited too,
+  /// with a short ceiling so a dead peer cannot block the next dial forever.
   Future<void> _teardownSocket({int? code}) async {
     final socket = _socket;
     _socket = null;
@@ -476,7 +524,14 @@ class RelayConnection {
     _helloTimer = null;
     await _messages?.cancel();
     _messages = null;
-    if (socket != null) await socket.close(code, 'client_teardown');
+    if (socket != null) {
+      await socket.close(code, 'client_teardown');
+      try {
+        await socket.closed.timeout(closeWaitTimeout);
+      } catch (_) {
+        log?.call('relay: close did not finish within ${closeWaitTimeout.inSeconds}s');
+      }
+    }
   }
 
   void _setState(RemoteConnState next) {

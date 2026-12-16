@@ -18816,6 +18816,96 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteCancel => '取消';
+
+  @override
+  String get remoteDevicesStatusUnavailable => '电脑状态暂不可用。';
+
+  @override
+  String get remoteDeviceOnline => '在线';
+
+  @override
+  String get remoteDeviceOffline => '离线';
+
+  @override
+  String get remoteDeviceUnknown => '状态未知';
+
+  @override
+  String get remoteDeviceCurrent => '当前连接';
+
+  @override
+  String get remoteFilesTitle => '电脑上的文件';
+
+  @override
+  String get remoteFilesOpen => '文件';
+
+  @override
+  String get remoteFilesEmpty => '这个文件夹是空的';
+
+  @override
+  String get remoteFilesTruncated => '只显示前 2000 项';
+
+  @override
+  String get remoteFilesParent => '上一级';
+
+  @override
+  String get remoteFilesPathHint => '电脑上的绝对路径';
+
+  @override
+  String get remoteFilesGo => '前往';
+
+  @override
+  String get remoteFilesShowHidden => '显示隐藏文件';
+
+  @override
+  String get remoteFilesHideHidden => '隐藏隐藏文件';
+
+  @override
+  String get remoteFilesErrorInvalidPath => '路径非法';
+
+  @override
+  String get remoteFilesErrorUnreachable => '无法访问该文件（可能不在可访问目录内）';
+
+  @override
+  String get remoteFilesErrorTooLarge => '文件过大';
+
+  @override
+  String get remoteFilesErrorTimeout => '电脑没响应';
+
+  @override
+  String get remoteFilesErrorBusy => '电脑正忙，请稍后重试';
+
+  @override
+  String get remoteFilesErrorNetwork => '网络异常，请重试';
+
+  @override
+  String get remoteFilesErrorUnauthorized => '授权失败，请重试';
+
+  @override
+  String get remoteFilesErrorMalformed => '电脑返回了无法识别的内容';
+
+  @override
+  String get remoteFilesErrorCancelled => '已取消';
+
+  @override
+  String get remoteFilesDownload => '下载';
+
+  @override
+  String get remoteFilesDownloading => '正在下载…';
+
+  @override
+  String get remoteFilesDownloaded => '已保存';
+
+  @override
+  String get remoteFilesDownloadFailed => '下载失败';
+
+  @override
+  String get remoteFilesPreviewTruncated => '仅显示前 64 KB';
+
+  @override
+  String get remoteFilesPreviewTitle => '预览';
+
+  @override
+  String get remoteFilesLoading => '加载中…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -37507,6 +37597,96 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get remoteCancel => '取消';
+
+  @override
+  String get remoteDevicesStatusUnavailable => '电脑状态暂不可用。';
+
+  @override
+  String get remoteDeviceOnline => '在线';
+
+  @override
+  String get remoteDeviceOffline => '离线';
+
+  @override
+  String get remoteDeviceUnknown => '状态未知';
+
+  @override
+  String get remoteDeviceCurrent => '当前连接';
+
+  @override
+  String get remoteFilesTitle => '电脑上的文件';
+
+  @override
+  String get remoteFilesOpen => '文件';
+
+  @override
+  String get remoteFilesEmpty => '这个文件夹是空的';
+
+  @override
+  String get remoteFilesTruncated => '只显示前 2000 项';
+
+  @override
+  String get remoteFilesParent => '上一级';
+
+  @override
+  String get remoteFilesPathHint => '电脑上的绝对路径';
+
+  @override
+  String get remoteFilesGo => '前往';
+
+  @override
+  String get remoteFilesShowHidden => '显示隐藏文件';
+
+  @override
+  String get remoteFilesHideHidden => '隐藏隐藏文件';
+
+  @override
+  String get remoteFilesErrorInvalidPath => '路径非法';
+
+  @override
+  String get remoteFilesErrorUnreachable => '无法访问该文件（可能不在可访问目录内）';
+
+  @override
+  String get remoteFilesErrorTooLarge => '文件过大';
+
+  @override
+  String get remoteFilesErrorTimeout => '电脑没响应';
+
+  @override
+  String get remoteFilesErrorBusy => '电脑正忙，请稍后重试';
+
+  @override
+  String get remoteFilesErrorNetwork => '网络异常，请重试';
+
+  @override
+  String get remoteFilesErrorUnauthorized => '授权失败，请重试';
+
+  @override
+  String get remoteFilesErrorMalformed => '电脑返回了无法识别的内容';
+
+  @override
+  String get remoteFilesErrorCancelled => '已取消';
+
+  @override
+  String get remoteFilesDownload => '下载';
+
+  @override
+  String get remoteFilesDownloading => '正在下载…';
+
+  @override
+  String get remoteFilesDownloaded => '已保存';
+
+  @override
+  String get remoteFilesDownloadFailed => '下载失败';
+
+  @override
+  String get remoteFilesPreviewTruncated => '仅显示前 64 KB';
+
+  @override
+  String get remoteFilesPreviewTitle => '预览';
+
+  @override
+  String get remoteFilesLoading => '加载中…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -56266,4 +56446,94 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteCancel => '取消';
+
+  @override
+  String get remoteDevicesStatusUnavailable => '電腦狀態暫時無法使用。';
+
+  @override
+  String get remoteDeviceOnline => '線上';
+
+  @override
+  String get remoteDeviceOffline => '離線';
+
+  @override
+  String get remoteDeviceUnknown => '狀態未知';
+
+  @override
+  String get remoteDeviceCurrent => '目前連線';
+
+  @override
+  String get remoteFilesTitle => '電腦上的檔案';
+
+  @override
+  String get remoteFilesOpen => '檔案';
+
+  @override
+  String get remoteFilesEmpty => '這個資料夾是空的';
+
+  @override
+  String get remoteFilesTruncated => '只顯示前 2000 項';
+
+  @override
+  String get remoteFilesParent => '上一層';
+
+  @override
+  String get remoteFilesPathHint => '電腦上的絕對路徑';
+
+  @override
+  String get remoteFilesGo => '前往';
+
+  @override
+  String get remoteFilesShowHidden => '顯示隱藏檔案';
+
+  @override
+  String get remoteFilesHideHidden => '隱藏隱藏檔案';
+
+  @override
+  String get remoteFilesErrorInvalidPath => '路徑無效';
+
+  @override
+  String get remoteFilesErrorUnreachable => '無法存取該檔案（可能不在可存取目錄內）';
+
+  @override
+  String get remoteFilesErrorTooLarge => '檔案過大';
+
+  @override
+  String get remoteFilesErrorTimeout => '電腦沒有回應';
+
+  @override
+  String get remoteFilesErrorBusy => '電腦正忙，請稍後重試';
+
+  @override
+  String get remoteFilesErrorNetwork => '網路異常，請重試';
+
+  @override
+  String get remoteFilesErrorUnauthorized => '授權失敗，請重試';
+
+  @override
+  String get remoteFilesErrorMalformed => '電腦回傳了無法辨識的內容';
+
+  @override
+  String get remoteFilesErrorCancelled => '已取消';
+
+  @override
+  String get remoteFilesDownload => '下載';
+
+  @override
+  String get remoteFilesDownloading => '正在下載…';
+
+  @override
+  String get remoteFilesDownloaded => '已儲存';
+
+  @override
+  String get remoteFilesDownloadFailed => '下載失敗';
+
+  @override
+  String get remoteFilesPreviewTruncated => '僅顯示前 64 KB';
+
+  @override
+  String get remoteFilesPreviewTitle => '預覽';
+
+  @override
+  String get remoteFilesLoading => '載入中…';
 }

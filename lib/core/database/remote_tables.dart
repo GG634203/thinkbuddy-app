@@ -2,23 +2,38 @@ part of 'app_database.dart';
 
 /// A computer this phone has paired with.
 ///
-/// M1 keeps this local-only: the devices page reads Drift so it still lists
-/// paired machines in airplane mode. `online` / `lastSeenAt` arrive with the
-/// remote device list in M2 and are deliberately absent here.
+/// The rows are the local, authoritative set: the devices page lists exactly
+/// these (so it still works in airplane mode), and `GET /relay/devices` only
+/// refreshes columns on rows that already exist here. A desktop that is on the
+/// account but not paired on this phone is deliberately not inserted — tapping
+/// it could never connect.
 class RemotePairedDesktopRows extends Table {
   /// The *desktop's* relay device id — the same value `/ws/phone?d=` carries.
   TextColumn get deviceId => text()();
 
   /// Human label shown on the devices page (`phone_label` is ours, this is
-  /// the computer's).
+  /// the computer's). Refreshed from `GET /relay/devices` once the desktop has
+  /// announced a name.
   TextColumn get name => text().withDefault(const Constant(''))();
 
-  /// `windows` / `macos` / `linux`, as reported by `/relay/pairing/verify`.
+  /// `windows` / `macos` / `linux`, as refreshed from `GET /relay/devices`.
   TextColumn get platform => text().withDefault(const Constant(''))();
 
   /// When the pairing was first created (`created_at` from the relay).
   IntColumn get pairedAt =>
       integer().map(const MicrosecondDateTimeConverter())();
+
+  /// v10: online snapshot. Written from `GET /relay/devices` (for every row)
+  /// and from `relay.presence` on the live socket (for the connected row only).
+  /// `false` is also the migration default; the UI treats a never-observed row
+  /// as "unknown", not as "the computer is off".
+  BoolColumn get online => boolean().withDefault(const Constant(false))();
+
+  /// v10: last time the desktop was observed online, from
+  /// `relay.presence{online:true, ts}` where `ts` is epoch **seconds** — never
+  /// the local arrival time of the frame. Null until the first online presence.
+  IntColumn get lastSeenAt =>
+      integer().map(const MicrosecondDateTimeConverter()).nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {deviceId};

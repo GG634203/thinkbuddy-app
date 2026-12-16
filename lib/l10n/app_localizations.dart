@@ -34793,6 +34793,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get remoteCancel;
+
+  /// Banner on the devices page when GET /relay/devices failed (502/network).
+  ///
+  /// In en, this message translates to:
+  /// **'Computer status is temporarily unavailable.'**
+  String get remoteDevicesStatusUnavailable;
+
+  /// Status label: the desktop currently has a live relay connection.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get remoteDeviceOnline;
+
+  /// Status label: the desktop was seen before and is now offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get remoteDeviceOffline;
+
+  /// Status label: the desktop has never reported presence yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unknown'**
+  String get remoteDeviceUnknown;
+
+  /// Badge on the desktop row the single /ws/phone socket is currently on.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get remoteDeviceCurrent;
+
+  /// Title of the remote file browser page.
+  ///
+  /// In en, this message translates to:
+  /// **'Files on computer'**
+  String get remoteFilesTitle;
+
+  /// Tooltip of the button that opens the remote file browser from the chat page.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get remoteFilesOpen;
+
+  /// Placeholder when a listed remote directory has no visible entries.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder is empty'**
+  String get remoteFilesEmpty;
+
+  /// Footer hint when the desktop truncated a directory listing.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first 2000 items are shown'**
+  String get remoteFilesTruncated;
+
+  /// Button that goes to the parent directory.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent folder'**
+  String get remoteFilesParent;
+
+  /// Hint of the path field in the remote file browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Absolute path on the computer'**
+  String get remoteFilesPathHint;
+
+  /// Button that navigates to the path typed in the path field.
+  ///
+  /// In en, this message translates to:
+  /// **'Go'**
+  String get remoteFilesGo;
+
+  /// Toggle tooltip: include dot-files in the remote listing.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden files'**
+  String get remoteFilesShowHidden;
+
+  /// Toggle tooltip: exclude dot-files from the remote listing again.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide hidden files'**
+  String get remoteFilesHideHidden;
+
+  /// Error shown for HTTP 400 invalid_relay_path (never retried).
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid path'**
+  String get remoteFilesErrorInvalidPath;
+
+  /// Unified message for HTTP 502: the relay does not say whether the file is missing or outside the allowed roots.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t access this file (it may be outside the folders shared by the computer)'**
+  String get remoteFilesErrorUnreachable;
+
+  /// Error shown for HTTP 413 (response above 1 GiB, never retried).
+  ///
+  /// In en, this message translates to:
+  /// **'File is too large'**
+  String get remoteFilesErrorTooLarge;
+
+  /// Error shown for HTTP 504: desktop did not return headers within 60s.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer didn\'t respond'**
+  String get remoteFilesErrorTimeout;
+
+  /// Error shown for HTTP 503: relay queue to the desktop is full.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer is busy, try again'**
+  String get remoteFilesErrorBusy;
+
+  /// Error shown on a transport failure against the relay.
+  ///
+  /// In en, this message translates to:
+  /// **'Network problem, try again'**
+  String get remoteFilesErrorNetwork;
+
+  /// Error shown for HTTP 401/403 on the file tunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization failed, try again'**
+  String get remoteFilesErrorUnauthorized;
+
+  /// Error shown when a 2xx body cannot be parsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Unexpected response from the computer'**
+  String get remoteFilesErrorMalformed;
+
+  /// Error shown when a transfer was cancelled because the page closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get remoteFilesErrorCancelled;
+
+  /// Action that downloads a file onto the phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get remoteFilesDownload;
+
+  /// Label while a file download is in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading…'**
+  String get remoteFilesDownloading;
+
+  /// Snackbar after a file finished downloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get remoteFilesDownloaded;
+
+  /// Prefix shown when a download could not finish.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed'**
+  String get remoteFilesDownloadFailed;
+
+  /// Banner above a text preview cut at 64 KiB.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first 64 KB'**
+  String get remoteFilesPreviewTruncated;
+
+  /// Title of the in-app text/image preview page.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get remoteFilesPreviewTitle;
+
+  /// Placeholder while a remote directory listing is loading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get remoteFilesLoading;
 }
 
 class _AppLocalizationsDelegate

@@ -9,14 +9,22 @@ import 'package:flutter_test/flutter_test.dart';
 /// Stand-in for a relay socket: the test decides when frames arrive and when
 /// the connection dies, which is the whole point of injecting the connector.
 class _FakeRelaySocket implements RelaySocket {
-  _FakeRelaySocket({this.negotiatedProtocol = RelayProtocol.subprotocol});
+  _FakeRelaySocket({
+    this.negotiatedProtocol = RelayProtocol.subprotocol,
+    this.deferClosed = false,
+  });
 
   @override
   final String? negotiatedProtocol;
 
+  /// When true, [close] hands the close frame off but leaves `closed` pending
+  /// until [finishClose] is called — a peer that is slow to acknowledge.
+  final bool deferClosed;
+
   final StreamController<String> _messages = StreamController<String>();
   final Completer<RelaySocketClose> _closed = Completer<RelaySocketClose>();
   final List<String> sent = <String>[];
+  RelaySocketClose? _pendingClose;
   bool _messagesClosed = false;
 
   @override
@@ -30,7 +38,20 @@ class _FakeRelaySocket implements RelaySocket {
 
   @override
   Future<void> close([int? code, String? reason]) async {
-    _complete(RelaySocketClose(code: code, reason: reason));
+    final pending = RelaySocketClose(code: code, reason: reason);
+    if (deferClosed && !_closed.isCompleted) {
+      _pendingClose = pending;
+      return;
+    }
+    _complete(pending);
+  }
+
+  /// Completes a close deferred by [deferClosed].
+  void finishClose() {
+    final pending = _pendingClose;
+    if (pending == null) return;
+    _pendingClose = null;
+    _complete(pending);
   }
 
   /// Simulates the relay closing the socket with [code].
@@ -55,6 +76,8 @@ class _Harness {
   _Harness({
     Duration helloTimeout = RelayConnection.defaultHelloTimeout,
     this.negotiatedProtocol = RelayProtocol.subprotocol,
+    this.deferClosed = false,
+    Duration closeWaitTimeout = const Duration(seconds: 3),
   }) {
     connection = RelayConnection(
       resolveTarget: (deviceId) async => RelayTarget(
@@ -65,7 +88,10 @@ class _Harness {
         connectCalls.add(uri);
         lastHeaders = headers;
         lastProtocols = protocols.toList(growable: false);
-        final socket = _FakeRelaySocket(negotiatedProtocol: negotiatedProtocol);
+        final socket = _FakeRelaySocket(
+          negotiatedProtocol: negotiatedProtocol,
+          deferClosed: deferClosed,
+        );
         sockets.add(socket);
         return socket;
       },
@@ -74,6 +100,7 @@ class _Harness {
         initial: Duration(milliseconds: 100),
         max: Duration(seconds: 2),
       ),
+      closeWaitTimeout: closeWaitTimeout,
     );
   }
 
@@ -86,6 +113,9 @@ class _Harness {
   /// What the socket reports on the handshake response. `null` is the normal
   /// case against this relay: it never echoes the header back.
   final String? negotiatedProtocol;
+
+  /// Whether sockets created by this harness defer `closed` after `close()`.
+  final bool deferClosed;
 
   _FakeRelaySocket get socket => sockets.last;
 
@@ -355,6 +385,141 @@ void main() {
       // A version mismatch does not heal by waiting, so no dial is scheduled.
       async.elapse(const Duration(seconds: 30));
       expect(harness.connectCalls, hasLength(1));
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  // §1 欠账 1: `4003` must keep the connection silent across retries. Only a
+  // successful re-pair or an unpair may clear the flag — `connect()` must not.
+  test('4003 keeps refusing retries until the pairing is cleared', () {
+    fakeAsync((async) {
+      final harness = _Harness();
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      harness.socket.serverClose(4003);
+      async.flushMicrotasks();
+      expect(harness.connection.isPairingRevoked, isTrue);
+
+      // A user "retry" tap goes through connect(): still zero new dials and
+      // the pairing-revoked flag stays true so the UI keeps the repair prompt.
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connection.isPairingRevoked, isTrue);
+
+      async.elapse(const Duration(seconds: 30));
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connection.isPairingRevoked, isTrue);
+
+      // Only clearing the flag (re-pair / unpair) lets a new dial happen.
+      harness.connection.clearPairingRevoked();
+      expect(harness.connection.isPairingRevoked, isFalse);
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(2));
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  // §1 欠账 2: the ordinary backoff ceiling is 8s (1,2,4,8,8,8…), while 1013
+  // keeps its own 60s ceiling.
+  test('ordinary backoff tops out at 8s and 1013 at 60s', () {
+    const policy = RelayBackoffPolicy();
+
+    expect(
+      List<Duration>.generate(6, (attempt) => policy.delayForAttempt(attempt)),
+      const <Duration>[
+        Duration(seconds: 1),
+        Duration(seconds: 2),
+        Duration(seconds: 4),
+        Duration(seconds: 8),
+        Duration(seconds: 8),
+        Duration(seconds: 8),
+      ],
+    );
+    expect(policy.delayForAttempt(20), const Duration(seconds: 8));
+
+    expect(
+      List<Duration>.generate(
+        7,
+        (attempt) => policy.delayForAttempt(attempt, extended: true),
+      ),
+      const <Duration>[
+        Duration(seconds: 3),
+        Duration(seconds: 6),
+        Duration(seconds: 12),
+        Duration(seconds: 24),
+        Duration(seconds: 48),
+        Duration(seconds: 60),
+        Duration(seconds: 60),
+      ],
+    );
+    expect(
+      policy.delayForAttempt(20, extended: true),
+      const Duration(seconds: 60),
+    );
+  });
+
+  // §3 判据: when switching desktops the old socket must have finished closing
+  // before the next one dials, so concurrent sockets per account peak at 1.
+  test('a switch waits for the old socket to finish closing before dialling', () {
+    fakeAsync((async) {
+      final harness = _Harness(deferClosed: true);
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      harness.deliverHello();
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      final oldSocket = harness.socket;
+      harness.connection.connect('m_other');
+      async.flushMicrotasks();
+
+      // close() returned, but the old socket's `closed` has not completed yet.
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connectCalls.single.toString(), contains('d=m_desktop'));
+
+      // A little time passes: still no second dial.
+      async.elapse(const Duration(milliseconds: 500));
+      expect(harness.connectCalls, hasLength(1));
+
+      oldSocket.finishClose();
+      async.flushMicrotasks();
+
+      expect(harness.connectCalls, hasLength(2));
+      expect(harness.connectCalls.last.toString(), contains('d=m_other'));
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('a close that never finishes is bounded by closeWaitTimeout', () {
+    fakeAsync((async) {
+      final harness = _Harness(
+        deferClosed: true,
+        closeWaitTimeout: const Duration(seconds: 3),
+      );
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      harness.deliverHello();
+      async.flushMicrotasks();
+
+      harness.connection.connect('m_other');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(1));
+
+      // Just before the deadline, still holding back the next dial.
+      async.elapse(const Duration(milliseconds: 2900));
+      expect(harness.connectCalls, hasLength(1));
+
+      // After the ceiling the switch proceeds rather than stalling forever.
+      async.elapse(const Duration(milliseconds: 200));
+      expect(harness.connectCalls, hasLength(2));
 
       harness.connection.dispose();
       async.flushMicrotasks();

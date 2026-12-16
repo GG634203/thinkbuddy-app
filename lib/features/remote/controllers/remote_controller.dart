@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/database/remote_repository.dart';
+import '../../../core/services/remote/relay_connection.dart';
+import '../../../core/services/remote/remote_devices_api.dart';
 import '../../../core/services/remote/remote_session_service.dart';
 
 /// Page-level state for the remote feature.
@@ -44,6 +46,38 @@ class RemoteController extends ChangeNotifier {
   String? get pairingError => _pairingError;
 
   bool get hasDesktops => _desktops.isNotEmpty;
+
+  /// Whether presence from the last `GET /relay/devices` is trustworthy; the
+  /// status strip shows "unavailable" for anything but [RemoteDevicesAvailability.available]
+  /// once a refresh has been attempted.
+  RemoteDevicesAvailability get devicesAvailability =>
+      _session.devicesAvailability;
+
+  /// True while [refreshDevices] is in flight (pull-to-refresh spinner).
+  bool get refreshingDevices => _refreshingDevices;
+  bool _refreshingDevices = false;
+
+  /// Dials/keeps the connection on [deviceId] — used by the devices page tap
+  /// and by the chat page on entry.
+  String? get activeDeviceId => _session.activeDeviceId;
+
+  /// Desktop the app is currently connected (or connecting) to.
+  bool isCurrentDesktop(String deviceId) =>
+      _session.activeDeviceId == deviceId && _session.state != RemoteConnState.idle;
+
+  /// Pull-to-refresh: re-reads `GET /relay/devices`; the local Drift list is
+  /// never cleared when that fails.
+  Future<void> refreshDevices() async {
+    if (_refreshingDevices) return;
+    _refreshingDevices = true;
+    notifyListeners();
+    try {
+      await _session.refreshDevices();
+    } finally {
+      _refreshingDevices = false;
+      notifyListeners();
+    }
+  }
 
   /// Starts the Drift watch and mirrors the session's notifications.
   ///
@@ -97,9 +131,16 @@ class RemoteController extends ChangeNotifier {
     await _session.unpair(deviceId);
   }
 
-  /// Opens (or reuses) the connection to [desktop].
+  /// Switches the single `/ws/phone` socket to [desktop] (or dials it if none).
+  ///
+  /// Always goes through [RemoteSessionService.switchDevice] so the old socket
+  /// is fully closed before the new one is dialled.
   Future<void> open(PairedDesktop desktop) =>
-      _session.connect(desktop.deviceId);
+      _session.switchDevice(desktop.deviceId);
+
+  /// Devices page tap: switch to [deviceId] without blocking on a page push.
+  Future<void> switchDevice(String deviceId) =>
+      _session.switchDevice(deviceId);
 
   Future<void> closeSocket() => _session.disconnect();
 

@@ -5,10 +5,12 @@ import 'package:uuid/uuid.dart';
 
 import '../../database/remote_repository.dart';
 import '../../models/relay_ticket.dart';
+import 'file_tunnel_client.dart';
 import 'relay_connection.dart';
 import 'relay_frames.dart';
 import 'relay_socket.dart';
 import 'relay_token_client.dart';
+import 'remote_devices_api.dart';
 import 'remote_ticket_store.dart';
 import 'turn_client.dart';
 
@@ -108,6 +110,15 @@ class RemoteSessionService extends ChangeNotifier {
   bool _desktopOnline = false;
   bool _turnInFlight = false;
   bool _disposed = false;
+  RemoteDevicesApi? _devicesApi;
+  RemoteDevicesAvailability _devicesAvailability = RemoteDevicesAvailability.unknown;
+  RemoteFileTunnelClient? _fileClient;
+  Future<void>? _switchInFlight;
+  String? _switchTarget;
+
+  /// The one user-facing sentence for `4003`. Kept as a constant so the banner
+  /// cannot silently change while the flag is still set.
+  static const String repairMessage = '配对已失效，需要重新配对。';
 
   // --- exposed state -------------------------------------------------------
 
@@ -137,6 +148,15 @@ class RemoteSessionService extends ChangeNotifier {
   /// Desktop whose turn is in flight.
   String? get activeDeviceId => _activeDeviceId;
 
+  /// Whether the last `GET /relay/devices` could report presence.
+  RemoteDevicesAvailability get devicesAvailability => _devicesAvailability;
+
+  /// The active desktop's file-tunnel client while the files page is open.
+  RemoteFileTunnelClient? get fileClient => _fileClient;
+
+  /// True between [enterFileBrowsing] and [leaveFileBrowsing].
+  bool get browsingFiles => _fileClient != null;
+
   // --- pairing -------------------------------------------------------------
 
   /// Verifies a 6-digit code and stores the resulting pair.
@@ -164,6 +184,10 @@ class RemoteSessionService extends ChangeNotifier {
       phoneTicket = await _tokenClient.ensureFresh(
         deviceId: phoneId,
         cached: _ticketStore.load(phoneId),
+        role: 'phone',
+        // The relay requires every phone ticket to name the phone itself:
+        // `device_id` alone cannot tell which of the 4 paired phones is asking.
+        phoneId: phoneId,
         platformToken: () async => platformToken,
       );
     } on RelayHttpException catch (error) {
@@ -183,10 +207,13 @@ class RemoteSessionService extends ChangeNotifier {
     }
 
     // The desktop's own ticket, so `/ws/phone?d=<desktop>` can be dialled.
+    // It is still a phone ticket (`role=phone`), so it carries the same
+    // `phone_id` — only `device_id` differs (desktop id instead of ours).
     try {
       final desktopTicket = await _tokenClient.exchangePlatformToken(
         platformToken: platformToken,
         deviceId: receipt.deviceId,
+        phoneId: phoneId,
       );
       await _ticketStore.save(desktopTicket);
     } on RelayHttpException catch (error) {
@@ -205,6 +232,11 @@ class RemoteSessionService extends ChangeNotifier {
           ? DateTime.now()
           : receipt.createdAt,
     );
+    // A successful pairing is one of the two events allowed to clear the
+    // `4003` flag (the other is unpairing): the user has done what the
+    // "pair again" prompt asked for.
+    _connection.clearPairingRevoked();
+    if (_lastError == repairMessage) _lastError = null;
     await refreshDesktops();
     _log('paired with ${receipt.deviceId}, scopes=${receipt.scopes.join(",")}');
     return (await _repository.findDesktop(receipt.deviceId)) ??
@@ -219,6 +251,15 @@ class RemoteSessionService extends ChangeNotifier {
   Future<void> unpair(String deviceId) async {
     await _repository.removeDesktop(deviceId);
     await _ticketStore.clear(deviceId);
+    // Unpairing is the second event allowed to clear `4003`.
+    _connection.clearPairingRevoked();
+    if (_lastError == repairMessage) _lastError = null;
+    if (_activeDeviceId == deviceId) {
+      await _connection.disconnect();
+      _releaseFileClient();
+      _turn = null;
+      _turnInFlight = false;
+    }
     await refreshDesktops();
   }
 
@@ -230,13 +271,63 @@ class RemoteSessionService extends ChangeNotifier {
   /// Devices page: local Drift only, so it works offline.
   Stream<List<PairedDesktop>> watchDesktops() => _repository.watchDesktops();
 
+  /// Refreshes `online` / `name` / `platform` from `GET /relay/devices`.
+  ///
+  /// Merge rule, in this order:
+  /// 1. the local Drift rows stay the authoritative *set* — a snapshot can
+  ///    only update rows that are already paired here (a computer this phone
+  ///    never paired with would not connect if tapped);
+  /// 2. a whole-request failure (`502 presence_unavailable`, timeout, dead
+  ///    network) leaves every existing online flag untouched and only marks
+  ///    [devicesAvailability] as unavailable — never clears the list.
+  Future<void> refreshDevices() async {
+    final api = _devicesApi ??= RemoteDevicesApi(
+      tokens: _tokenClient,
+      store: _ticketStore,
+      uuid: _uuid,
+      platformToken: _platformToken,
+    );
+    try {
+      final summaries = await api.list();
+      for (final summary in summaries) {
+        await _repository.applyDeviceSnapshot(
+          deviceId: summary.deviceId,
+          name: summary.name,
+          platform: summary.platform,
+          online: summary.online,
+        );
+      }
+      _devicesAvailability = RemoteDevicesAvailability.available;
+    } on RemoteDevicesUnavailableException catch (error) {
+      _devicesAvailability = RemoteDevicesAvailability.unavailable;
+      _log('devices unavailable: ${error.reason}');
+    } on RelayHttpException catch (error) {
+      _devicesAvailability = RemoteDevicesAvailability.unavailable;
+      _log('devices ticket failed: ${error.statusCode} ${error.code}');
+    } on Object catch (error) {
+      _devicesAvailability = RemoteDevicesAvailability.unavailable;
+      _log('devices refresh failed: $error');
+    }
+    await refreshDesktops();
+  }
+
   // --- connection ----------------------------------------------------------
 
   /// Dials the paired desktop and resumes an unfinished turn if one is stored.
   Future<void> connect(String deviceId) async {
+    if (_connection.isPairingRevoked) {
+      // Keep the "pair again" banner: connecting is a no-op on the network
+      // until the user re-pairs (see RelayConnection.connect).
+      _lastError = repairMessage;
+      _log('connect ignored: pairing revoked (4003)');
+      _notify();
+      return;
+    }
     if (_activeDeviceId != deviceId) {
       _messages.clear();
       _turn = null;
+      _turnInFlight = false;
+      _releaseFileClient();
     }
     _activeDeviceId = deviceId;
     _lastError = null;
@@ -245,8 +336,54 @@ class RemoteSessionService extends ChangeNotifier {
     await _connection.connect(deviceId);
   }
 
+  /// Switches to [deviceId], keeping at most one `/ws/phone` socket alive.
+  ///
+  /// Order is the acceptance criterion: close the old socket with `1000`, wait
+  /// for the close to actually finish, and only then dial the new desktop.
+  /// Repeated calls for the same target share one in-flight switch, so a page
+  /// push racing a tap cannot dial twice.
+  ///
+  /// The old desktop's turn cursor stays in Drift; switching back resumes it
+  /// with `after_seq`.
+  Future<void> switchDevice(String deviceId) {
+    final pending = _switchInFlight;
+    if (pending != null && _switchTarget == deviceId) return pending;
+    final future = _performSwitch(deviceId);
+    _switchInFlight = future;
+    _switchTarget = deviceId;
+    return future.whenComplete(() {
+      if (identical(_switchInFlight, future)) {
+        _switchInFlight = null;
+        _switchTarget = null;
+      }
+    });
+  }
+
+  Future<void> _performSwitch(String deviceId) async {
+    final current = state;
+    if (_activeDeviceId == deviceId &&
+        current != RemoteConnState.idle &&
+        current != RemoteConnState.failed) {
+      // Already dialling or connected to this desktop: nothing to switch.
+      return;
+    }
+    await _connection.disconnect(code: 1000);
+    _releaseFileClient();
+    // Only the in-memory turn is dropped; the persisted cursor is what lets
+    // the next dial resume from `after_seq`.
+    _turn = null;
+    _turnInFlight = false;
+    _messages.clear();
+    _lastError = null;
+    _desktopOnline = false;
+    _activeDeviceId = deviceId;
+    _notify();
+    await _connection.connect(deviceId);
+  }
+
   Future<void> disconnect() async {
     await _connection.disconnect();
+    _releaseFileClient();
   }
 
   /// Retry after a `4029` (phone slots full) once the user frees a slot.
@@ -329,9 +466,11 @@ class RemoteSessionService extends ChangeNotifier {
 
   Future<RelayTarget> _resolveTarget(String deviceId) async {
     final cached = _ticketStore.load(deviceId);
+    final phoneId = await _ticketStore.phoneDeviceId();
     final ticket = await _tokenClient.ensureFresh(
       deviceId: deviceId,
       cached: cached,
+      phoneId: phoneId,
       platformToken: _platformToken,
     );
     if (cached == null || cached.accessToken != ticket.accessToken) {
@@ -352,7 +491,7 @@ class RemoteSessionService extends ChangeNotifier {
     if (next == RemoteConnState.blocked) {
       _lastError = '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
     } else if (next == RemoteConnState.idle && _connection.isPairingRevoked) {
-      _lastError = '配对已失效，需要重新配对。';
+      _lastError = repairMessage;
     } else if (next == RemoteConnState.ready) {
       _lastError = null;
     }
@@ -475,7 +614,86 @@ class RemoteSessionService extends ChangeNotifier {
 
   void _onPresence(RelayPresenceFrame frame) {
     _desktopOnline = frame.online;
+    final deviceId = _activeDeviceId;
+    if (deviceId != null) {
+      unawaited(_writePresence(deviceId, frame));
+    }
+    // `online:false` greys the row but deliberately does NOT close the socket:
+    // staying connected through a presence blip is the M5 tolerance policy,
+    // not M2's job.
     _notify();
+  }
+
+  /// Persists `relay.presence` into the paired-desktop row.
+  ///
+  /// `ts` is epoch **seconds** and is the only source for `lastSeenAt` — the
+  /// moment the frame arrived on this phone is not when the desktop was last
+  /// seen. `online:false` frames carry no usable timestamp, so they only flip
+  /// the flag and leave `lastSeenAt` as the last time it was really seen.
+  Future<void> _writePresence(String deviceId, RelayPresenceFrame frame) async {
+    final seenAt = frame.online && frame.ts > 0
+        ? DateTime.fromMillisecondsSinceEpoch(frame.ts * 1000, isUtc: true)
+        : null;
+    try {
+      await _repository.updatePresence(
+        deviceId: deviceId,
+        online: frame.online,
+        lastSeenAt: seenAt,
+      );
+    } on Object catch (error) {
+      _log('presence write failed: $error');
+    }
+  }
+
+  // --- file browsing -------------------------------------------------------
+
+  /// Called when the files page opens.
+  ///
+  /// Refreshes the *desktop* ticket once up front so the first listing does
+  /// not also pay for a ticket exchange, then hands out the client the page
+  /// keeps until [leaveFileBrowsing]. File logic itself stays out of
+  /// [RemoteTurnClient]: this is lifecycle and nothing else.
+  Future<RemoteFileTunnelClient?> enterFileBrowsing({String? deviceId}) async {
+    final target = deviceId ?? _activeDeviceId;
+    if (target == null) return null;
+    final phoneId = await _ticketStore.phoneDeviceId();
+    final cached = _ticketStore.load(target);
+    final ticket = await _tokenClient.ensureFresh(
+      deviceId: target,
+      cached: cached,
+      role: 'phone',
+      phoneId: phoneId,
+      platformToken: _platformToken,
+    );
+    if (cached == null || cached.accessToken != ticket.accessToken) {
+      await _ticketStore.save(ticket);
+    }
+    if (_disposed) return null;
+    _releaseFileClient();
+    final client = RemoteFileTunnelClient(
+      tokens: _tokenClient,
+      store: _ticketStore,
+      deviceId: target,
+      platformToken: _platformToken,
+    );
+    _fileClient = client;
+    _notify();
+    return client;
+  }
+
+  /// Called when the files page closes: cancels in-flight requests.
+  Future<void> leaveFileBrowsing() async {
+    final client = _fileClient;
+    _fileClient = null;
+    _notify();
+    await client?.dispose();
+  }
+
+  void _releaseFileClient() {
+    final client = _fileClient;
+    if (client == null) return;
+    _fileClient = null;
+    unawaited(client.dispose());
   }
 
   RelayPairingException _asPairingException(
@@ -502,6 +720,8 @@ class RemoteSessionService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _releaseFileClient();
+    _devicesApi?.close();
     unawaited(_stateSub.cancel());
     unawaited(_helloSub.cancel());
     unawaited(_businessSub.cancel());

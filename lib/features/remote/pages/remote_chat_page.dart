@@ -13,6 +13,7 @@ import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
+import 'remote_files_page.dart';
 
 /// The remote conversation: one turn at a time on the paired PC.
 ///
@@ -57,6 +58,14 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
       if (!_scrollCtl.hasClients) return;
       _scrollCtl.jumpTo(_scrollCtl.position.maxScrollExtent);
     });
+  }
+
+  Future<void> _openFiles() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RemoteFilesPage(desktop: widget.desktop),
+      ),
+    );
   }
 
   Future<void> _send() async {
@@ -111,6 +120,15 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
           ],
         ),
         actions: [
+          // The single entry point to the file browser (M3): files belong to
+          // one desktop, so it lives on that desktop's chat page.
+          IosIconButton(
+            icon: Lucide.FolderOpen,
+            color: cs.onSurface,
+            size: 22,
+            tooltip: l10n.remoteFilesOpen,
+            onTap: _openFiles,
+          ),
           if (session.pod != null)
             Padding(
               padding: const EdgeInsets.only(right: 12),

@@ -16,6 +16,10 @@ class RelayEndpoints {
 
   static const String tokenPath = '/relay/token';
   static const String pairingVerifyPath = '/relay/pairing/verify';
+  static const String devicesPath = '/relay/devices';
+
+  /// File tunnel. Target device comes from the bearer ticket, never a param.
+  static const String fileTunnelPath = '/relay/http';
   static const String phoneSocketPath = '/ws/phone';
 
   /// `d=` is the **desktop's** device id, never the phone's own.
@@ -36,6 +40,10 @@ class RelayEndpoints {
 
   static Uri pairingVerifyUri(Uri base) =>
       base.replace(path: pairingVerifyPath);
+
+  static Uri devicesUri(Uri base) => base.replace(path: devicesPath);
+
+  static Uri fileTunnelUri(Uri base) => base.replace(path: fileTunnelPath);
 }
 
 /// A verified pairing, as returned by `POST /relay/pairing/verify`.
@@ -79,8 +87,11 @@ class RelayHttpException implements Exception {
   final String code;
   final String message;
 
-  /// 401/403 mean the platform token was not accepted — the case M1 cannot fix
-  /// on the client.
+  /// 401/403 mean the request's credential claim was not accepted — the case
+  /// the client cannot fix by waiting. That covers a dead platform token as
+  /// well as a ticket presented for the wrong device/role/phone
+  /// (`device_mismatch`, `role_mismatch`, `phone_mismatch`), which all fall
+  /// back to a fresh `grant_type=platform` exchange.
   bool get isCredentialRejection => statusCode == 401 || statusCode == 403;
 
   @override
@@ -116,10 +127,17 @@ class RelayTokenClient {
   ///
   /// [platformToken] is the ThinkBuddy OAuth **access token** (not the `sk-…`
   /// model-gateway token); the relay validates it against `/oauth/userinfo`.
+  ///
+  /// [phoneId] is **this phone's** stable device id. The relay requires it for
+  /// every `role=phone` ticket (the token cannot tell which of the 4 paired
+  /// phones is asking from `device_id`, which is the *desktop's* id on the
+  /// second ticket), and rejects it with `400` on a `role=desktop` ticket, so
+  /// the key is only ever written for `role == 'phone'`.
   Future<RelayTicket> exchangePlatformToken({
     required String platformToken,
     required String deviceId,
     String role = 'phone',
+    String? phoneId,
   }) {
     final key = '$deviceId:$role';
     return _singleFlight(
@@ -130,6 +148,7 @@ class RelayTokenClient {
           'grant_type': 'platform',
           'platform_token': platformToken,
           'device_id': deviceId,
+          if (role == 'phone' && phoneId != null) 'phone_id': phoneId,
           'role': role,
         },
       ).then((json) => _ticketFromResponse(json, deviceId, role)),
@@ -138,10 +157,12 @@ class RelayTokenClient {
 
   /// `grant_type=refresh`.
   ///
-  /// `device_id` and `role` are repeated deliberately: the relay answers `403`
+  /// `device_id`, `role` and `phone_id` are repeated deliberately: the relay
+  /// answers `403` (`device_mismatch` / `role_mismatch` / `phone_mismatch`)
   /// when they disagree with the ticket, which surfaces "two devices crossed
-  /// wires" instead of letting it hide.
-  Future<RelayTicket> refresh(RelayTicket ticket) {
+  /// wires" instead of letting it hide. Like the platform grant, `phone_id`
+  /// only exists on `role=phone` tickets.
+  Future<RelayTicket> refresh(RelayTicket ticket, {String? phoneId}) {
     final key = '${ticket.deviceId}:${ticket.role}';
     return _singleFlight(
       key,
@@ -151,6 +172,7 @@ class RelayTokenClient {
           'grant_type': 'refresh',
           'refresh_token': ticket.refreshToken,
           'device_id': ticket.deviceId,
+          if (ticket.role == 'phone' && phoneId != null) 'phone_id': phoneId,
           'role': ticket.role,
         },
       ).then((json) => _ticketFromResponse(json, ticket.deviceId, ticket.role)),
@@ -165,6 +187,7 @@ class RelayTokenClient {
     required String deviceId,
     required RelayTicket? cached,
     String role = 'phone',
+    String? phoneId,
     DateTime? now,
     Future<String?> Function()? platformToken,
   }) async {
@@ -176,9 +199,10 @@ class RelayTokenClient {
     }
     if (cached != null && !cached.refreshExpired) {
       try {
-        return await refresh(cached);
+        return await refresh(cached, phoneId: phoneId);
       } on RelayHttpException catch (error) {
-        // A rotated-out refresh token is the only reason to fall back to a
+        // A rotated-out refresh token, or a `phone_mismatch` (the ticket was
+        // minted for another phone), is the only reason to fall back to a
         // fresh platform exchange; anything else is a real failure.
         if (!error.isCredentialRejection) rethrow;
       }
@@ -195,6 +219,7 @@ class RelayTokenClient {
       platformToken: token,
       deviceId: deviceId,
       role: role,
+      phoneId: phoneId,
     );
   }
 
