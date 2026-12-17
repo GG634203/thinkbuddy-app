@@ -5759,6 +5759,8 @@
   "remoteFilesErrorUnauthorized": "Ошибка авторизации, попробуйте снова",
   "remoteFilesErrorMalformed": "Непонятный ответ компьютера",
   "remoteFilesErrorCancelled": "Отменено",
+  "remoteFilesErrorPairingRevoked": "Сопряжение удалено. Подключите компьютер заново.",
+  "remoteRepairAction": "Подключить заново",
   "remoteFilesDownload": "Скачать",
   "remoteFilesDownloading": "Загрузка…",
   "remoteFilesDownloaded": "Сохранено",

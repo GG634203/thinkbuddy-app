@@ -132,6 +132,10 @@ enum RemoteFileTunnelFailure {
   /// `401`/`403` on the tunnel endpoint.
   unauthorized,
 
+  /// `403 {"code":"pairing_revoked"}`: this pair no longer exists on the
+  /// desktop side, so no retry can succeed until the user pairs again.
+  pairingRevoked,
+
   /// Transport failure (socket closed, DNS, timeout on our side).
   network,
 
@@ -235,8 +239,9 @@ class RemoteFileHandle {
     required this.totalBytes,
     required this.rangeStart,
     required this.rangeEnd,
-    required Stream<List<int>> stream,
-  }) : _stream = stream;
+    required this._stream,
+    this._request,
+  });
 
   final String path;
   final int statusCode;
@@ -253,7 +258,9 @@ class RemoteFileHandle {
   final int? rangeEnd;
 
   final Stream<List<int>> _stream;
+  final HttpClientRequest? _request;
   StreamSubscription<List<int>>? _subscription;
+  bool _listened = false;
 
   bool get isText {
     final type = contentType.toLowerCase();
@@ -273,6 +280,7 @@ class RemoteFileHandle {
     void Function(Object, StackTrace)? onError,
     bool cancelOnError = true,
   }) {
+    _listened = true;
     final subscription = _stream.listen(
       onData,
       onDone: onDone,
@@ -319,10 +327,28 @@ class RemoteFileHandle {
   }
 
   /// Cancels the active subscription (if any), closing the underlying socket.
+  ///
+  /// A handle that was opened but never listened to (for example the 64 KiB
+  /// range probe for an image, which is discarded before the full download)
+  /// has no subscription to cancel, so the request itself is aborted instead
+  /// of leaving the `206` stream open on the connection.
   Future<void> cancel() async {
     final subscription = _subscription;
     _subscription = null;
-    await subscription?.cancel();
+    if (subscription != null) {
+      await subscription.cancel();
+      return;
+    }
+    if (!_listened) {
+      final request = _request;
+      if (request != null) {
+        try {
+          request.abort();
+        } on Object {
+          // Already finished or aborted.
+        }
+      }
+    }
   }
 }
 
@@ -346,6 +372,7 @@ class RemoteFileTunnelClient {
     HttpClient? httpClient,
     Future<String?> Function() platformToken = currentPlatformAccessToken,
     this.headTimeout = const Duration(seconds: 65),
+    this.bodyIdleTimeout = const Duration(seconds: 30),
     this.maxAttempts = 5,
   }) : _tokens = tokens,
        _store = store,
@@ -362,6 +389,14 @@ class RemoteFileTunnelClient {
   /// The relay gives the desktop 60s to produce response headers (`504`
   /// afterwards), so our own ceiling sits just above that.
   final Duration headTimeout;
+
+  /// Maximum silence between two body chunks. The relay drops malformed
+  /// `relay.http.res.body` frames with only a WARN and keeps the sid open, so
+  /// once response headers have been sent the HTTP body can stall forever if
+  /// the desktop stops answering. Every body read therefore fails with a
+  /// retryable [RemoteFileTunnelFailure.desktopTimeout] after this much idle
+  /// time, and aborts the underlying connection.
+  final Duration bodyIdleTimeout;
 
   /// Total attempts for [download], including the first.
   final int maxAttempts;
@@ -385,9 +420,9 @@ class RemoteFileTunnelClient {
       path,
       includeHidden: includeHidden,
     );
-    HttpClientResponse response;
+    _TunnelResponse sent;
     try {
-      response = await _sendGet(headers);
+      sent = await _sendGet(headers);
     } on TimeoutException {
       throw const RemoteFileTunnelException(
         kind: RemoteFileTunnelFailure.desktopTimeout,
@@ -399,14 +434,18 @@ class RemoteFileTunnelClient {
         kind: RemoteFileTunnelFailure.network,
       );
     }
+    final response = sent.response;
     if (response.statusCode != 200) {
-      final body = await _readBody(response);
+      final body = await _readBody(sent);
       throw _mapError(response.statusCode, body);
     }
     final String body;
     try {
-      body = await utf8.decodeStream(response).timeout(headTimeout);
+      body = await utf8
+          .decodeStream(_guardBody(response, sent.request))
+          .timeout(headTimeout);
     } on TimeoutException {
+      _abortQuietly(sent.request);
       throw const RemoteFileTunnelException(
         kind: RemoteFileTunnelFailure.desktopTimeout,
         statusCode: 504,
@@ -431,9 +470,9 @@ class RemoteFileTunnelClient {
       final start = from ?? 0;
       headers['range'] = 'bytes=$start-${to ?? ''}';
     }
-    HttpClientResponse response;
+    _TunnelResponse sent;
     try {
-      response = await _sendGet(headers);
+      sent = await _sendGet(headers);
     } on TimeoutException {
       throw const RemoteFileTunnelException(
         kind: RemoteFileTunnelFailure.desktopTimeout,
@@ -445,8 +484,9 @@ class RemoteFileTunnelClient {
         kind: RemoteFileTunnelFailure.network,
       );
     }
+    final response = sent.response;
     if (response.statusCode != 200 && response.statusCode != 206) {
-      final body = await _readBody(response);
+      final body = await _readBody(sent);
       throw _mapError(response.statusCode, body);
     }
 
@@ -463,7 +503,8 @@ class RemoteFileTunnelClient {
       totalBytes: total,
       rangeStart: range?.start,
       rangeEnd: range?.end,
-      stream: response,
+      stream: _guardBody(response, sent.request),
+      request: sent.request,
     );
     _pruneOpens();
     _opens.add(handle);
@@ -502,11 +543,12 @@ class RemoteFileTunnelClient {
         if (written > 0) headers['range'] = 'bytes=$written-';
         // A fresh token per attempt: access tickets live 300s, so a download
         // that outlives one resumes with a minted one instead of a 401.
-        final response = await _sendGet(headers);
+        final sent = await _sendGet(headers);
+        final response = sent.response;
         final status = response.statusCode;
 
         if (status == 416) {
-          await response.drain<void>();
+          await _drainBody(sent);
           if (written == 0) {
             throw const RemoteFileTunnelException(
               kind: RemoteFileTunnelFailure.rangeNotSatisfiable,
@@ -527,7 +569,7 @@ class RemoteFileTunnelClient {
         }
 
         if (status != 200 && status != 206) {
-          final body = await _readBody(response);
+          final body = await _readBody(sent);
           throw _mapError(status, body);
         }
 
@@ -536,7 +578,7 @@ class RemoteFileTunnelClient {
           if (written > 0 && range?.start != written) {
             // The desktop answered a different range than asked: appending
             // here would corrupt the file. Drop it and refetch from zero.
-            await response.drain<void>();
+            await _drainBody(sent);
             written = 0;
             total = -1;
             attempt++;
@@ -561,7 +603,7 @@ class RemoteFileTunnelClient {
         );
         final activeSink = sink;
         try {
-          await for (final chunk in response) {
+          await for (final chunk in _guardBody(response, sent.request)) {
             _throwIfDisposed();
             activeSink.add(chunk);
             written += chunk.length;
@@ -630,12 +672,112 @@ class RemoteFileTunnelClient {
 
   // --- internals -----------------------------------------------------------
 
-  Future<HttpClientResponse> _sendGet(Map<String, String> headers) async {
+  Future<_TunnelResponse> _sendGet(Map<String, String> headers) async {
     final request = await _client
         .getUrl(RelayEndpoints.fileTunnelUri(_tokens.baseUri))
         .timeout(headTimeout);
     headers.forEach(request.headers.set);
-    return request.close().timeout(headTimeout);
+    try {
+      final response = await request.close().timeout(headTimeout);
+      return _TunnelResponse(request, response);
+    } on TimeoutException {
+      _abortQuietly(request);
+      rethrow;
+    }
+  }
+
+  /// Wraps a response body with an idle timeout and aborts the request when it
+  /// fires, so a stalled body never keeps the UI spinning nor leaks a socket.
+  Stream<List<int>> _guardBody(
+    HttpClientResponse response,
+    HttpClientRequest request,
+  ) {
+    final idle = bodyIdleTimeout;
+    late StreamController<List<int>> controller;
+    StreamSubscription<List<int>>? subscription;
+    Timer? idleTimer;
+    var timedOut = false;
+
+    void cancelTimer() {
+      idleTimer?.cancel();
+      idleTimer = null;
+    }
+
+    void armTimer() {
+      cancelTimer();
+      idleTimer = Timer(idle, () {
+        if (timedOut || controller.isClosed) return;
+        timedOut = true;
+        cancelTimer();
+        final active = subscription;
+        subscription = null;
+        unawaited(active?.cancel());
+        _abortQuietly(request);
+        controller.addError(
+          const RemoteFileTunnelException(
+            kind: RemoteFileTunnelFailure.desktopTimeout,
+            statusCode: 504,
+            code: 'upstream_timeout',
+          ),
+        );
+        unawaited(controller.close());
+      });
+    }
+
+    controller = StreamController<List<int>>(
+      onListen: () {
+        armTimer();
+        subscription = response.listen(
+          (chunk) {
+            if (timedOut) return;
+            armTimer();
+            controller.add(chunk);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (timedOut) return;
+            cancelTimer();
+            subscription = null;
+            controller.addError(error, stackTrace);
+          },
+          onDone: () {
+            if (timedOut) return;
+            cancelTimer();
+            subscription = null;
+            unawaited(controller.close());
+          },
+        );
+      },
+      onCancel: () async {
+        cancelTimer();
+        final active = subscription;
+        subscription = null;
+        if (active != null) {
+          try {
+            await active.cancel();
+          } on Object {
+            // Best effort while tearing down.
+          }
+        }
+      },
+    );
+    return controller.stream;
+  }
+
+  Future<void> _drainBody(_TunnelResponse sent) async {
+    try {
+      await sent.response.drain<void>().timeout(bodyIdleTimeout);
+    } on TimeoutException {
+      _abortQuietly(sent.request);
+      rethrow;
+    }
+  }
+
+  static void _abortQuietly(HttpClientRequest request) {
+    try {
+      request.abort();
+    } on Object {
+      // Already closed/aborted.
+    }
   }
 
   void _throwIfDisposed() {
@@ -684,11 +826,14 @@ class RemoteFileTunnelClient {
   }
 
   /// Reads a (small) error body: the tunnel's error JSON, if any.
-  static Future<String> _readBody(HttpClientResponse response) async {
+  static Future<String> _readBody(_TunnelResponse sent) async {
     try {
       return await utf8
-          .decodeStream(response)
+          .decodeStream(sent.response)
           .timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      _abortQuietly(sent.request);
+      return '';
     } on Object {
       return '';
     }
@@ -767,11 +912,17 @@ class RemoteFileTunnelClient {
         statusCode: 504,
         code: code,
       ),
-      401 || 403 => RemoteFileTunnelException(
-        kind: RemoteFileTunnelFailure.unauthorized,
-        statusCode: status,
-        code: code,
-      ),
+      401 || 403 => code == 'pairing_revoked'
+          ? RemoteFileTunnelException(
+              kind: RemoteFileTunnelFailure.pairingRevoked,
+              statusCode: status,
+              code: code,
+            )
+          : RemoteFileTunnelException(
+              kind: RemoteFileTunnelFailure.unauthorized,
+              statusCode: status,
+              code: code,
+            ),
       _ => RemoteFileTunnelException(
         kind: RemoteFileTunnelFailure.malformed,
         statusCode: status,
@@ -779,6 +930,13 @@ class RemoteFileTunnelClient {
       ),
     };
   }
+}
+
+class _TunnelResponse {
+  const _TunnelResponse(this.request, this.response);
+
+  final HttpClientRequest request;
+  final HttpClientResponse response;
 }
 
 class _ContentRange {

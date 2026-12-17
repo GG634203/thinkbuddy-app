@@ -26001,6 +26001,14 @@
   "@remoteFilesErrorCancelled": {
     "description": "Error shown when a transfer was cancelled because the page closed."
   },
+  "remoteFilesErrorPairingRevoked": "This pairing has been removed. Pair the computer again.",
+  "@remoteFilesErrorPairingRevoked": {
+    "description": "Error shown when the file tunnel answers 403 pairing_revoked: the computer no longer has this pair."
+  },
+  "remoteRepairAction": "Pair again",
+  "@remoteRepairAction": {
+    "description": "Button that opens the pairing page to pair again (chat banner and file error banner)."
+  },
   "remoteFilesDownload": "Download",
   "@remoteFilesDownload": {
     "description": "Action that downloads a file onto the phone."

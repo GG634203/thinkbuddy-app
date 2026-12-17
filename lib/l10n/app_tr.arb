@@ -5759,6 +5759,8 @@
   "remoteFilesErrorUnauthorized": "Yetkilendirme başarısız, tekrar deneyin",
   "remoteFilesErrorMalformed": "Bilgisayardan beklenmeyen yanıt",
   "remoteFilesErrorCancelled": "İptal edildi",
+  "remoteFilesErrorPairingRevoked": "Eşleştirme kaldırıldı. Bilgisayarı yeniden eşleştirin.",
+  "remoteRepairAction": "Yeniden eşleştir",
   "remoteFilesDownload": "İndir",
   "remoteFilesDownloading": "İndiriliyor…",
   "remoteFilesDownloaded": "Kaydedildi",

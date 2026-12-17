@@ -20152,6 +20152,13 @@ class AppLocalizationsTr extends AppLocalizations {
   String get remoteFilesErrorCancelled => 'İptal edildi';
 
   @override
+  String get remoteFilesErrorPairingRevoked =>
+      'Eşleştirme kaldırıldı. Bilgisayarı yeniden eşleştirin.';
+
+  @override
+  String get remoteRepairAction => 'Yeniden eşleştir';
+
+  @override
   String get remoteFilesDownload => 'İndir';
 
   @override

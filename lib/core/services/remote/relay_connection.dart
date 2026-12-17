@@ -203,7 +203,13 @@ class RelayConnection {
   RelayHelloFrame? _hello;
   int _attempt = 0;
   int _generation = 0;
+
+  /// Identity of the latest [_open] attempt. A superseded attempt may finish
+  /// its `await` later, but it must not clear [_opening] or touch the state
+  /// of the attempt that replaced it.
+  int _openAttempt = 0;
   bool _opening = false;
+  String? _openingDeviceId;
   bool _blocked = false;
   bool _pairingRevoked = false;
   bool _disposed = false;
@@ -287,6 +293,12 @@ class RelayConnection {
     _reconnectTimer = null;
     _attempt = 0;
     _generation++;
+    // Supersede any in-flight `_open` too: a switch calls `disconnect()` and
+    // immediately `connect(newDevice)`, and the new attempt must be allowed
+    // to start instead of hitting the old attempt's `_opening` guard.
+    _openAttempt++;
+    _opening = false;
+    _openingDeviceId = null;
     await _teardownSocket(code: code);
     if (!_disposed) _setState(RemoteConnState.idle);
   }
@@ -313,8 +325,17 @@ class RelayConnection {
   Future<void> _open() async {
     final deviceId = _deviceId;
     if (_disposed || _blocked || _pairingRevoked || deviceId == null) return;
-    if (_opening) return;
+    // A duplicate dial for the desktop already being opened is a no-op. A
+    // *different* desktop must supersede the in-flight attempt instead, so a
+    // switch is never swallowed by the old attempt's `_opening` flag.
+    if (_opening && _openingDeviceId == deviceId) return;
+    // Every `_open` is a new attempt that supersedes any earlier one still
+    // awaiting ticket resolution or dialling. The earlier attempt notices
+    // `generation != _generation` and drops its result; it must never reset
+    // [_opening], because that flag now belongs to this newer attempt.
+    final attempt = ++_openAttempt;
     _opening = true;
+    _openingDeviceId = deviceId;
     final generation = ++_generation;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
@@ -325,14 +346,14 @@ class RelayConnection {
     try {
       target = await _resolveTarget(deviceId);
     } on Object catch (error) {
-      _opening = false;
+      _finishOpening(attempt);
       if (generation != _generation || _disposed) return;
       log?.call('relay: ticket resolution failed: $error');
       _failAndRetry(RemoteConnState.failed, extended: false);
       return;
     }
     if (generation != _generation || _disposed || _blocked) {
-      _opening = false;
+      _finishOpening(attempt);
       return;
     }
 
@@ -347,13 +368,13 @@ class RelayConnection {
         protocols: const <String>[RelayProtocol.subprotocol],
       );
     } on Object catch (error) {
-      _opening = false;
+      _finishOpening(attempt);
       if (generation != _generation || _disposed) return;
       log?.call('relay: dial failed: $error');
       _failAndRetry(RemoteConnState.failed, extended: false);
       return;
     }
-    _opening = false;
+    _finishOpening(attempt);
     if (generation != _generation || _disposed || _blocked) {
       // A newer attempt or a 4029 arrived while dialling: drop this socket.
       unawaited(socket.close(1000, 'superseded'));
@@ -532,6 +553,12 @@ class RelayConnection {
         log?.call('relay: close did not finish within ${closeWaitTimeout.inSeconds}s');
       }
     }
+  }
+
+  void _finishOpening(int attempt) {
+    if (attempt != _openAttempt) return;
+    _opening = false;
+    _openingDeviceId = null;
   }
 
   void _setState(RemoteConnState next) {

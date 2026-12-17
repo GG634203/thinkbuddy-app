@@ -5759,6 +5759,8 @@
   "remoteFilesErrorUnauthorized": "인증에 실패했습니다. 다시 시도하세요",
   "remoteFilesErrorMalformed": "컴퓨터의 응답을 해석할 수 없습니다",
   "remoteFilesErrorCancelled": "취소됨",
+  "remoteFilesErrorPairingRevoked": "페어링이 해제되었습니다. 컴퓨터를 다시 페어링하세요.",
+  "remoteRepairAction": "다시 페어링",
   "remoteFilesDownload": "다운로드",
   "remoteFilesDownloading": "다운로드 중…",
   "remoteFilesDownloaded": "저장됨",

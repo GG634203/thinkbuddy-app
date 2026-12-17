@@ -138,7 +138,16 @@ class RelayTokenClient {
     required String deviceId,
     String role = 'phone',
     String? phoneId,
-  }) {
+  }) async {
+    if (role == 'phone' && (phoneId == null || phoneId.isEmpty)) {
+      // Fail before any HTTP: omitting `phone_id` makes the relay answer 400,
+      // which would only surface at runtime as an opaque ticket failure.
+      throw ArgumentError.value(
+        phoneId,
+        'phoneId',
+        'phone_id is required for role=phone tickets',
+      );
+    }
     final key = '$deviceId:$role';
     return _singleFlight(
       key,
@@ -162,7 +171,16 @@ class RelayTokenClient {
   /// when they disagree with the ticket, which surfaces "two devices crossed
   /// wires" instead of letting it hide. Like the platform grant, `phone_id`
   /// only exists on `role=phone` tickets.
-  Future<RelayTicket> refresh(RelayTicket ticket, {String? phoneId}) {
+  Future<RelayTicket> refresh(RelayTicket ticket, {String? phoneId}) async {
+    if (ticket.role == 'phone' && (phoneId == null || phoneId.isEmpty)) {
+      // Same contract as the platform grant: a phone ticket must name the
+      // phone it belongs to.
+      throw ArgumentError.value(
+        phoneId,
+        'phoneId',
+        'phone_id is required for role=phone tickets',
+      );
+    }
     final key = '${ticket.deviceId}:${ticket.role}';
     return _singleFlight(
       key,

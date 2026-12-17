@@ -17,9 +17,36 @@ import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
+import 'remote_pairing_page.dart';
 
 /// Bytes of a text file kept in memory for preview (the contract's 64 KiB).
 const int remotePreviewBytes = 64 * 1024;
+
+/// Opens [path] for preview.
+///
+/// A 64 KiB `Range` probe is enough for text preview and tells us the real
+/// size without downloading an image twice. Images (and any response whose
+/// total length is unknown) need the full response instead: cancelling the
+/// probe and opening the path again avoids handing `Image.file` a truncated
+/// image. An empty file may answer `416` to any `Range`, in which case the
+/// path is opened without a Range rather than surfacing a range error.
+Future<RemoteFileHandle> openRemotePreviewHandle(
+  RemoteFileTunnelClient client,
+  String path, {
+  int prefixBytes = remotePreviewBytes,
+}) async {
+  RemoteFileHandle? probe;
+  try {
+    probe = await client.open(path, from: 0, to: prefixBytes - 1);
+  } on RemoteFileTunnelException catch (error) {
+    if (error.kind != RemoteFileTunnelFailure.rangeNotSatisfiable) rethrow;
+  }
+  if (probe == null) return client.open(path);
+  if (probe.totalBytes == 0) return probe;
+  if (probe.totalBytes > 0 && !probe.isImage) return probe;
+  await probe.cancel();
+  return client.open(path);
+}
 
 /// Remote file browser over the HTTP file tunnel (`GET /relay/http`).
 ///
@@ -177,15 +204,25 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
     });
     RemoteFileHandle? handle;
     try {
-      // Range caps the response at 64 KiB + 1; the desktop honours it, and
-      // `readPrefix` still enforces the ceiling if it does not.
-      handle = await client.open(
-        remotePath,
-        from: 0,
-        to: remotePreviewBytes - 1,
-      );
+      handle = await openRemotePreviewHandle(client, remotePath);
       if (_disposed || !mounted) {
         await handle.cancel();
+        return;
+      }
+      if (handle.totalBytes == 0) {
+        // Empty file: never issue a body/range request for it, and never
+        // surface a 416 as a malformed-file error.
+        final empty = handle;
+        handle = null;
+        await empty.cancel();
+        if (!mounted || _disposed) return;
+        setState(() => _previewLoading = false);
+        if (empty.isText) {
+          await _showPreview(
+            fileName,
+            _PreviewData.text('', truncated: false),
+          );
+        }
         return;
       }
       if (handle.isText) {
@@ -232,6 +269,16 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
         }
       }
     }
+  }
+
+  Future<void> _repairPairing() async {
+    final controller = context.read<RemoteController>();
+    final desktop = await Navigator.of(context).push<PairedDesktop>(
+      MaterialPageRoute(builder: (_) => const RemotePairingPage()),
+    );
+    if (!mounted || desktop == null) return;
+    unawaited(controller.open(desktop));
+    Navigator.of(context).maybePop();
   }
 
   Future<File?> _downloadToTemp(RemoteFileHandle handle, String fileName) async {
@@ -415,6 +462,12 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
             _FilesBanner(
               text: _messageFor(l10n, failure),
               tone: _FilesBannerTone.error,
+              actionLabel: failure == RemoteFileTunnelFailure.pairingRevoked
+                  ? l10n.remoteRepairAction
+                  : null,
+              onAction: failure == RemoteFileTunnelFailure.pairingRevoked
+                  ? () => unawaited(_repairPairing())
+                  : null,
             ),
           if (_savedName != null)
             _FilesBanner(
@@ -598,10 +651,17 @@ class _DownloadBar extends StatelessWidget {
 enum _FilesBannerTone { error, success }
 
 class _FilesBanner extends StatelessWidget {
-  const _FilesBanner({required this.text, required this.tone});
+  const _FilesBanner({
+    required this.text,
+    required this.tone,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String text;
   final _FilesBannerTone tone;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -622,9 +682,23 @@ class _FilesBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         border: Border.all(color: colors.hairline),
       ),
-      child: Text(
-        text,
-        style: TextStyle(fontSize: 12, height: 1.35, color: foreground),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 12, height: 1.35, color: foreground),
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            TextButton(
+              onPressed: onAction,
+              child: Text(
+                actionLabel!,
+                style: TextStyle(fontSize: 12, color: foreground),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -722,6 +796,8 @@ String _messageFor(AppLocalizations l10n, RemoteFileTunnelFailure kind) {
     RemoteFileTunnelFailure.busy => l10n.remoteFilesErrorBusy,
     RemoteFileTunnelFailure.desktopTimeout => l10n.remoteFilesErrorTimeout,
     RemoteFileTunnelFailure.unauthorized => l10n.remoteFilesErrorUnauthorized,
+    RemoteFileTunnelFailure.pairingRevoked =>
+      l10n.remoteFilesErrorPairingRevoked,
     RemoteFileTunnelFailure.network => l10n.remoteFilesErrorNetwork,
     RemoteFileTunnelFailure.cancelled => l10n.remoteFilesErrorCancelled,
     RemoteFileTunnelFailure.malformed => l10n.remoteFilesErrorMalformed,

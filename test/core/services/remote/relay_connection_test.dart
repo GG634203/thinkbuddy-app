@@ -78,12 +78,19 @@ class _Harness {
     this.negotiatedProtocol = RelayProtocol.subprotocol,
     this.deferClosed = false,
     Duration closeWaitTimeout = const Duration(seconds: 3),
+    Duration Function(String deviceId)? resolveDelay,
   }) {
     connection = RelayConnection(
-      resolveTarget: (deviceId) async => RelayTarget(
-        socketUri: Uri.parse('wss://relay.test/ws/phone?d=$deviceId'),
-        accessToken: 'access-token',
-      ),
+      resolveTarget: (deviceId) async {
+        final delay = resolveDelay?.call(deviceId);
+        if (delay != null && delay > Duration.zero) {
+          await Future<void>.delayed(delay);
+        }
+        return RelayTarget(
+          socketUri: Uri.parse('wss://relay.test/ws/phone?d=$deviceId'),
+          accessToken: 'access-token',
+        );
+      },
       connector: (uri, {headers = const {}, protocols = const []}) async {
         connectCalls.add(uri);
         lastHeaders = headers;
@@ -492,6 +499,69 @@ void main() {
 
       expect(harness.connectCalls, hasLength(2));
       expect(harness.connectCalls.last.toString(), contains('d=m_other'));
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  // P1-4: `switchDevice` awaits `disconnect()` and immediately `connect()`s
+  // the new desktop. The old attempt may still be awaiting ticket resolution;
+  // that must not swallow the new dial.
+  test('a switch race does not swallow the new dial while the old resolve is pending', () {
+    fakeAsync((async) {
+      final harness = _Harness(
+        resolveDelay: (deviceId) => deviceId == 'm_a'
+            ? const Duration(milliseconds: 100)
+            : Duration.zero,
+      );
+      harness.connection.connect('m_a');
+      async.flushMicrotasks();
+      // A is still resolving its ticket: no socket yet.
+      expect(harness.connectCalls, isEmpty);
+
+      unawaited(harness.connection.disconnect());
+      unawaited(harness.connection.connect('m_b'));
+      async.flushMicrotasks();
+
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connectCalls.single.toString(), contains('d=m_b'));
+      expect(harness.connection.state, RemoteConnState.transportOpen);
+
+      harness.deliverHello();
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      // A's delayed resolve finishes now: it must be dropped without dialling
+      // or disturbing B's ready socket.
+      async.elapse(const Duration(milliseconds: 200));
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.sockets, hasLength(1));
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('disconnect after a completed connect does not block the next dial', () {
+    fakeAsync((async) {
+      final harness = _Harness();
+      harness.connection.connect('m_a');
+      async.flushMicrotasks();
+      harness.deliverHello();
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      unawaited(harness.connection.disconnect());
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.idle);
+
+      harness.connection.connect('m_b');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(2));
+      expect(harness.connectCalls.last.toString(), contains('d=m_b'));
+      expect(harness.connection.state, RemoteConnState.transportOpen);
 
       harness.connection.dispose();
       async.flushMicrotasks();

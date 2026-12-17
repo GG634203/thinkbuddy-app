@@ -20040,6 +20040,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remoteFilesErrorCancelled => 'Cancelled';
 
   @override
+  String get remoteFilesErrorPairingRevoked =>
+      'This pairing has been removed. Pair the computer again.';
+
+  @override
+  String get remoteRepairAction => 'Pair again';
+
+  @override
   String get remoteFilesDownload => 'Download';
 
   @override

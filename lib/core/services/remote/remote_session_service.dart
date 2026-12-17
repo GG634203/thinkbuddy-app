@@ -367,7 +367,14 @@ class RemoteSessionService extends ChangeNotifier {
       // Already dialling or connected to this desktop: nothing to switch.
       return;
     }
+    final previous = _activeDeviceId;
     await _connection.disconnect(code: 1000);
+    if (previous != null && previous != deviceId) {
+      // `4029` is tied to this desktop's phone slots: switching to a different
+      // computer must not inherit the block. The same desktop stays blocked
+      // until the user taps retry after freeing a slot (`retryAfterBlock`).
+      _connection.clearBlock();
+    }
     _releaseFileClient();
     // Only the in-memory turn is dropped; the persisted cursor is what lets
     // the next dial resume from `after_seq`.

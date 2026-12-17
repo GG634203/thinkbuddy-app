@@ -20393,6 +20393,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get remoteFilesErrorCancelled => 'Отменено';
 
   @override
+  String get remoteFilesErrorPairingRevoked =>
+      'Сопряжение удалено. Подключите компьютер заново.';
+
+  @override
+  String get remoteRepairAction => 'Подключить заново';
+
+  @override
   String get remoteFilesDownload => 'Скачать';
 
   @override

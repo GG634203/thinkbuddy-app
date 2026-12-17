@@ -34932,6 +34932,18 @@ abstract class AppLocalizations {
   /// **'Cancelled'**
   String get remoteFilesErrorCancelled;
 
+  /// Error shown when the file tunnel answers 403 pairing_revoked: the computer no longer has this pair.
+  ///
+  /// In en, this message translates to:
+  /// **'This pairing has been removed. Pair the computer again.'**
+  String get remoteFilesErrorPairingRevoked;
+
+  /// Button that opens the pairing page to pair again (chat banner and file error banner).
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again'**
+  String get remoteRepairAction;
+
   /// Action that downloads a file onto the phone.
   ///
   /// In en, this message translates to:

@@ -18887,6 +18887,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteFilesErrorCancelled => '已取消';
 
   @override
+  String get remoteFilesErrorPairingRevoked => '配对已解除，请重新配对。';
+
+  @override
+  String get remoteRepairAction => '重新配对';
+
+  @override
   String get remoteFilesDownload => '下载';
 
   @override
@@ -37666,6 +37672,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get remoteFilesErrorCancelled => '已取消';
+
+  @override
+  String get remoteFilesErrorPairingRevoked => '配对已解除，请重新配对。';
+
+  @override
+  String get remoteRepairAction => '重新配对';
 
   @override
   String get remoteFilesDownload => '下载';
@@ -56515,6 +56527,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteFilesErrorCancelled => '已取消';
+
+  @override
+  String get remoteFilesErrorPairingRevoked => '配對已解除，請重新配對。';
+
+  @override
+  String get remoteRepairAction => '重新配對';
 
   @override
   String get remoteFilesDownload => '下載';

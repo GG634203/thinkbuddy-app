@@ -7103,6 +7103,8 @@
   "remoteFilesErrorUnauthorized": "授权失败，请重试",
   "remoteFilesErrorMalformed": "电脑返回了无法识别的内容",
   "remoteFilesErrorCancelled": "已取消",
+  "remoteFilesErrorPairingRevoked": "配对已解除，请重新配对。",
+  "remoteRepairAction": "重新配对",
   "remoteFilesDownload": "下载",
   "remoteFilesDownloading": "正在下载…",
   "remoteFilesDownloaded": "已保存",

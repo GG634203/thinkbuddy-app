@@ -19433,6 +19433,12 @@ class AppLocalizationsKo extends AppLocalizations {
   String get remoteFilesErrorCancelled => '취소됨';
 
   @override
+  String get remoteFilesErrorPairingRevoked => '페어링이 해제되었습니다. 컴퓨터를 다시 페어링하세요.';
+
+  @override
+  String get remoteRepairAction => '다시 페어링';
+
+  @override
   String get remoteFilesDownload => '다운로드';
 
   @override

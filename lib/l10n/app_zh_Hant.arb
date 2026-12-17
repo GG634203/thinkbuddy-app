@@ -5759,6 +5759,8 @@
   "remoteFilesErrorUnauthorized": "授權失敗，請重試",
   "remoteFilesErrorMalformed": "電腦回傳了無法辨識的內容",
   "remoteFilesErrorCancelled": "已取消",
+  "remoteFilesErrorPairingRevoked": "配對已解除，請重新配對。",
+  "remoteRepairAction": "重新配對",
   "remoteFilesDownload": "下載",
   "remoteFilesDownloading": "正在下載…",
   "remoteFilesDownloaded": "已儲存",

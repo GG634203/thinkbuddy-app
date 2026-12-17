@@ -159,7 +159,10 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage> {
                   for (final desktop in controller.desktops)
                     _DesktopRow(
                       desktop: desktop,
-                      presence: _presenceOf(desktop),
+                      presence: remoteDevicePresenceOf(
+                        desktop,
+                        controller.devicesAvailability,
+                      ),
                       isCurrent: controller.isCurrentDesktop(desktop.deviceId),
                       onTap: () => _openDesktop(desktop),
                       onLongPress: () => _confirmUnpair(desktop),
@@ -180,14 +183,30 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage> {
   }
 }
 
-/// Three-state presence: `online` is the server snapshot; a row that has never
-/// reported presence is "unknown", not "offline" (the migration default is
-/// `online=false, lastSeenAt=null`).
-enum _Presence { online, offline, unknown }
+/// Three-state presence shown on a paired-computer row.
+enum RemoteDevicePresence { online, offline, unknown }
 
-_Presence _presenceOf(PairedDesktop desktop) {
-  if (desktop.online) return _Presence.online;
-  return desktop.lastSeenAt == null ? _Presence.unknown : _Presence.offline;
+/// Derives the row presence from the stored snapshot and whether the last
+/// `/relay/devices` refresh succeeded.
+///
+/// The contract is "available snapshot wins": when the server answered, an
+/// `online:false` row is genuinely offline even if this phone never observed a
+/// `relay.presence` frame for it (`lastSeenAt` is null). "Unknown" is reserved
+/// for rows where no fresh snapshot is available and no local observation
+/// exists either; if the snapshot failed but a previous `lastSeenAt` was
+/// recorded locally, the row still counts as offline. A stale `online:true`
+/// stays online while the banner explains that status is unavailable.
+RemoteDevicePresence remoteDevicePresenceOf(
+  PairedDesktop desktop,
+  RemoteDevicesAvailability availability,
+) {
+  if (desktop.online) return RemoteDevicePresence.online;
+  if (availability == RemoteDevicesAvailability.available) {
+    return RemoteDevicePresence.offline;
+  }
+  return desktop.lastSeenAt == null
+      ? RemoteDevicePresence.unknown
+      : RemoteDevicePresence.offline;
 }
 
 class _DesktopRow extends StatelessWidget {
@@ -200,7 +219,7 @@ class _DesktopRow extends StatelessWidget {
   });
 
   final PairedDesktop desktop;
-  final _Presence presence;
+  final RemoteDevicePresence presence;
   final bool isCurrent;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
@@ -211,16 +230,16 @@ class _DesktopRow extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final colors = context.appColors;
     final statusLabel = switch (presence) {
-      _Presence.online => l10n.remoteDeviceOnline,
-      _Presence.offline => l10n.remoteDeviceOffline,
-      _Presence.unknown => l10n.remoteDeviceUnknown,
+      RemoteDevicePresence.online => l10n.remoteDeviceOnline,
+      RemoteDevicePresence.offline => l10n.remoteDeviceOffline,
+      RemoteDevicePresence.unknown => l10n.remoteDeviceUnknown,
     };
     final statusColor = switch (presence) {
-      _Presence.online => colors.success,
-      _Presence.offline => cs.onSurfaceVariant,
-      _Presence.unknown => cs.onSurfaceVariant,
+      RemoteDevicePresence.online => colors.success,
+      RemoteDevicePresence.offline => cs.onSurfaceVariant,
+      RemoteDevicePresence.unknown => cs.onSurfaceVariant,
     };
-    final dimmed = presence == _Presence.offline;
+    final dimmed = presence == RemoteDevicePresence.offline;
 
     return InkWell(
       onTap: onTap,
@@ -276,10 +295,10 @@ class _DesktopRow extends StatelessWidget {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        _PresenceMark(
+                        RemoteDevicePresenceMark(
                           presence: presence,
                           color: statusColor,
-                          onColor: presence == _Presence.online
+                          onColor: presence == RemoteDevicePresence.online
                               ? colors.success
                               : cs.onSurfaceVariant,
                         ),
@@ -310,20 +329,21 @@ class _DesktopRow extends StatelessWidget {
 }
 
 /// Green dot = online, grey dot = offline, circled `?` = never observed.
-class _PresenceMark extends StatelessWidget {
-  const _PresenceMark({
+class RemoteDevicePresenceMark extends StatelessWidget {
+  const RemoteDevicePresenceMark({
+    super.key,
     required this.presence,
     required this.color,
     required this.onColor,
   });
 
-  final _Presence presence;
+  final RemoteDevicePresence presence;
   final Color color;
   final Color onColor;
 
   @override
   Widget build(BuildContext context) {
-    if (presence == _Presence.unknown) {
+    if (presence == RemoteDevicePresence.unknown) {
       return Container(
         width: 13,
         height: 13,
@@ -344,11 +364,11 @@ class _PresenceMark extends StatelessWidget {
       );
     }
     return Container(
-      width: presence == _Presence.online ? 9 : 8,
-      height: presence == _Presence.online ? 9 : 8,
+      width: presence == RemoteDevicePresence.online ? 9 : 8,
+      height: presence == RemoteDevicePresence.online ? 9 : 8,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: presence == _Presence.online
+        color: presence == RemoteDevicePresence.online
             ? onColor
             : onColor.withValues(alpha: 0.45),
       ),

@@ -197,6 +197,33 @@ void main() {
     client.close();
   });
 
+  test('role=phone without phone_id fails fast before any HTTP', () async {
+    final client = buildClient((body) async => ok(body, '1'));
+    final ticket = RelayTicket(
+      deviceId: 'desktop-1',
+      role: 'phone',
+      accessToken: 'old-access',
+      refreshToken: 'old-refresh',
+      accessExpiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      refreshExpiresAt: DateTime.now().add(const Duration(days: 90)),
+    );
+
+    await expectLater(
+      client.exchangePlatformToken(platformToken: 'pt-1', deviceId: 'phone-1'),
+      throwsA(isA<ArgumentError>()),
+    );
+    await expectLater(
+      client.refresh(ticket),
+      throwsA(isA<ArgumentError>()),
+    );
+    await expectLater(
+      client.refresh(ticket, phoneId: ''),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(requests, isEmpty);
+    client.close();
+  });
+
   test('401/403 are credential rejections, other statuses are not', () {
     expect(
       const RelayHttpException(statusCode: 403, code: 'phone_mismatch', message: '')
