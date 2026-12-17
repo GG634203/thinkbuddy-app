@@ -20294,7 +20294,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'Сопряжение недействительно. Подключите компьютер заново.';
+      'Этот компьютер отменил сопряжение с этим телефоном. Подключите его заново.';
 
   @override
   String get remoteStatusFailed => 'Не удалось подключиться';
@@ -20398,6 +20398,25 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteRepairAction => 'Подключить заново';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return 'Управление $device';
+  }
+
+  @override
+  String get remoteNotificationBody => 'Подключено';
+
+  @override
+  String get remoteDesktopRevokedBadge => 'Отозвано';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      'На компьютере в меню трея («Сопряжённые телефоны…») можно отозвать сопряжение с телефоном. Если этот телефон отозван, введите новый 6-значный код сопряжения с компьютера.';
+
+  @override
+  String get remoteDesktopOfflineBanner =>
+      'Компьютер не в сети. Связь продолжится автоматически, когда он вернётся.';
 
   @override
   String get remoteFilesDownload => 'Скачать';

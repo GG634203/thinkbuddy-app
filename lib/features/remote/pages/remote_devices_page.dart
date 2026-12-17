@@ -164,7 +164,12 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage> {
                         controller.devicesAvailability,
                       ),
                       isCurrent: controller.isCurrentDesktop(desktop.deviceId),
-                      onTap: () => _openDesktop(desktop),
+                      // A revoked pairing cannot connect; tapping re-opens the
+                      // pairing form instead of a dead chat page.
+                      isRevoked: controller.isRepairing(desktop.deviceId),
+                      onTap: controller.isRepairing(desktop.deviceId)
+                          ? _addDesktop
+                          : () => _openDesktop(desktop),
                       onLongPress: () => _confirmUnpair(desktop),
                     ),
                 ],
@@ -214,6 +219,7 @@ class _DesktopRow extends StatelessWidget {
     required this.desktop,
     required this.presence,
     required this.isCurrent,
+    required this.isRevoked,
     required this.onTap,
     required this.onLongPress,
   });
@@ -221,6 +227,7 @@ class _DesktopRow extends StatelessWidget {
   final PairedDesktop desktop;
   final RemoteDevicePresence presence;
   final bool isCurrent;
+  final bool isRevoked;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
@@ -290,6 +297,27 @@ class _DesktopRow extends StatelessWidget {
                             ),
                           ),
                         ],
+                        if (isRevoked) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.warningContainer,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              l10n.remoteDesktopRevokedBadge,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: AppFontWeights.semibold,
+                                color: colors.onWarningContainer,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -308,10 +336,7 @@ class _DesktopRow extends StatelessWidget {
                             '$statusLabel · ${desktop.deviceId}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: statusColor,
-                            ),
+                            style: TextStyle(fontSize: 12, color: statusColor),
                           ),
                         ),
                       ],

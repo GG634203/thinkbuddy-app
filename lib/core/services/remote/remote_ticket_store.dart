@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../database/business_preferences.dart';
 import '../../models/relay_ticket.dart';
+import 'secure_relay_store.dart';
 
 /// Minimal key/value surface the ticket store needs.
 ///
@@ -70,12 +71,32 @@ class InMemoryRelayKeyValueStore implements RelayKeyValueStore {
 /// They are keyed separately because a refresh request must repeat the same
 /// `device_id` and `role`; a mismatch is answered with `403` on purpose.
 class RemoteTicketStore {
-  RemoteTicketStore({required RelayKeyValueStore store, Uuid? uuid})
-    : _store = store,
-      _uuid = uuid ?? const Uuid();
+  RemoteTicketStore({
+    required RelayKeyValueStore store,
+    RelayKeyValueStore? secureTickets,
+    Uuid? uuid,
+  }) : _store = store,
+       _secureTickets = secureTickets,
+       _uuid = uuid ?? const Uuid() {
+    final secure = _secureTickets;
+    if (secure is SecureRelayStore && !secure.hasLegacy) {
+      // Default the one-time migration source to the plaintext store so the
+      // assembly only needs to pass `secureTickets`.
+      secure.attachLegacy(store);
+    }
+  }
 
   final RelayKeyValueStore _store;
+
+  /// Where ticket keys (`<prefix>:<deviceId>:<role>`) live. When null the
+  /// plaintext [_store] is used (tests / M1 behaviour).
+  final RelayKeyValueStore? _secureTickets;
   final Uuid _uuid;
+
+  /// Ticket keys go to the secure backend when one is given; the phone's own
+  /// device id stays in [_store] (prefs) so wiping the Keystore does not
+  /// rotate the phone id and turn every pairing into a mismatch.
+  RelayKeyValueStore get _ticketBackend => _secureTickets ?? _store;
 
   static const String _ticketPrefix = 'remote_relay_ticket_v1';
   static const String _phoneDeviceIdKey = 'remote_phone_device_id_v1';
@@ -83,8 +104,19 @@ class RemoteTicketStore {
   String _ticketKey(String deviceId, String role) =>
       '$_ticketPrefix:$deviceId:$role';
 
+  /// Awaits the secure backend's cache before a synchronous [load].
+  ///
+  /// [RelayKeyValueStore.read] stays synchronous; with a [SecureRelayStore]
+  /// the ticket key must be read from the platform store first.
+  Future<void> warmUp(String deviceId, {String role = 'phone'}) async {
+    final secure = _secureTickets;
+    if (secure is SecureRelayStore) {
+      await secure.preload(<String>[_ticketKey(deviceId, role)]);
+    }
+  }
+
   RelayTicket? load(String deviceId, {String role = 'phone'}) {
-    final raw = _store.read(_ticketKey(deviceId, role));
+    final raw = _ticketBackend.read(_ticketKey(deviceId, role));
     if (raw == null || raw.isEmpty) return null;
     try {
       final decoded = jsonDecode(raw);
@@ -95,13 +127,13 @@ class RemoteTicketStore {
     }
   }
 
-  Future<void> save(RelayTicket ticket) => _store.write(
+  Future<void> save(RelayTicket ticket) => _ticketBackend.write(
     _ticketKey(ticket.deviceId, ticket.role),
     jsonEncode(ticket.toJson()),
   );
 
   Future<void> clear(String deviceId, {String role = 'phone'}) =>
-      _store.delete(_ticketKey(deviceId, role));
+      _ticketBackend.delete(_ticketKey(deviceId, role));
 
   /// Stable id for this phone, created once and never rotated.
   ///

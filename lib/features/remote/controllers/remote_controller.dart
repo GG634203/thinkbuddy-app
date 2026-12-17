@@ -63,7 +63,13 @@ class RemoteController extends ChangeNotifier {
 
   /// Desktop the app is currently connected (or connecting) to.
   bool isCurrentDesktop(String deviceId) =>
-      _session.activeDeviceId == deviceId && _session.state != RemoteConnState.idle;
+      _session.activeDeviceId == deviceId &&
+      _session.state != RemoteConnState.idle;
+
+  /// True when [deviceId] is the desktop whose pairing was revoked (`4003` or
+  /// a credential-rejecting ticket exchange) and must be paired again.
+  bool isRepairing(String deviceId) =>
+      _session.needsRepairing && _session.activeDeviceId == deviceId;
 
   /// Pull-to-refresh: re-reads `GET /relay/devices`; the local Drift list is
   /// never cleared when that fails.
@@ -131,6 +137,10 @@ class RemoteController extends ChangeNotifier {
     await _session.unpair(deviceId);
   }
 
+  /// Desktop the notification tap should open (active, else first paired).
+  Future<PairedDesktop?> activeDesktopForNotification() =>
+      _session.activeDesktopForNotification();
+
   /// Switches the single `/ws/phone` socket to [desktop] (or dials it if none).
   ///
   /// Always goes through [RemoteSessionService.switchDevice] so the old socket
@@ -139,8 +149,7 @@ class RemoteController extends ChangeNotifier {
       _session.switchDevice(desktop.deviceId);
 
   /// Devices page tap: switch to [deviceId] without blocking on a page push.
-  Future<void> switchDevice(String deviceId) =>
-      _session.switchDevice(deviceId);
+  Future<void> switchDevice(String deviceId) => _session.switchDevice(deviceId);
 
   Future<void> closeSocket() => _session.disconnect();
 

@@ -303,6 +303,21 @@ class RemoteTurnClient {
     );
   }
 
+  /// Sends a `start_turn` frame that was already serialised and stored in the
+  /// outbox. The frame bytes go out verbatim — never rebuilt — so a replay
+  /// after a crash carries the same `client_submission_id` and key order.
+  void sendPreparedStart({
+    required String frame,
+    required String submissionId,
+    String? sessionId,
+  }) {
+    _lastSubmissionId = submissionId;
+    if (sessionId != null && sessionId.isNotEmpty) _sessionId = sessionId;
+    _lastSeq = 0;
+    _turnId = null;
+    send(frame);
+  }
+
   /// `subscribe_turn` — reconnect only.
   String buildSubscribeTurnFrame({
     required String turnId,

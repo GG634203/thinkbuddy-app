@@ -270,6 +270,27 @@ class RelayConnection {
     log?.call('relay: pairing-revoked flag cleared');
   }
 
+  /// Marks the pairing as revoked without a `4003` close frame, e.g. when the
+  /// ticket exchange is rejected with 401/403 after the Keystore was wiped
+  /// while Drift still holds the desktop row. Only a successful re-pair or an
+  /// unpair clears the flag, exactly like the `4003` path.
+  ///
+  /// Any in-flight attempt is superseded (its failure returns early on the
+  /// generation check), so the state settles on [RemoteConnState.idle] with no
+  /// retry timer instead of flipping to `failed` and re-dialling.
+  void markPairingRevoked() {
+    if (_pairingRevoked && _state == RemoteConnState.idle) return;
+    _pairingRevoked = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _generation++;
+    _openAttempt++;
+    _opening = false;
+    _openingDeviceId = null;
+    if (_state != RemoteConnState.idle) _setState(RemoteConnState.idle);
+    log?.call('relay: pairing-revoked flag set');
+  }
+
   /// Sends a business frame, verbatim.
   ///
   /// Returns false — and sends nothing — unless the connection is [ready].
@@ -550,7 +571,9 @@ class RelayConnection {
       try {
         await socket.closed.timeout(closeWaitTimeout);
       } catch (_) {
-        log?.call('relay: close did not finish within ${closeWaitTimeout.inSeconds}s');
+        log?.call(
+          'relay: close did not finish within ${closeWaitTimeout.inSeconds}s',
+        );
       }
     }
   }

@@ -183,6 +183,15 @@ class _RemotePairingPageState extends State<RemotePairingPage> {
               color: cs.onSurfaceVariant,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            l10n.remotePairingRevokedHelp,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );

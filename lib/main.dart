@@ -143,7 +143,10 @@ import 'core/services/remote/relay_token_client.dart';
 import 'core/services/remote/remote_config.dart';
 import 'core/services/remote/remote_session_service.dart';
 import 'core/services/remote/remote_ticket_store.dart';
+import 'core/services/remote/secure_relay_store.dart';
 import 'features/remote/controllers/remote_controller.dart';
+import 'features/remote/pages/remote_chat_page.dart';
+import 'features/remote/pages/remote_devices_page.dart';
 
 final RouteObserver<ModalRoute<dynamic>> routeObserver =
     RouteObserver<ModalRoute<dynamic>>();
@@ -1080,17 +1083,48 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) {
             final remote = databaseLease.repository.remote;
-            return RemoteController(
+            final controller = RemoteController(
               session: RemoteSessionService(
                 repository: remote,
                 ticketStore: RemoteTicketStore(
                   store: BusinessPreferencesRelayStore(businessPreferences),
+                  secureTickets: SecureRelayStore(
+                    secure: FlutterSecureKeyValue(),
+                    legacy: BusinessPreferencesRelayStore(businessPreferences),
+                  ),
                 ),
                 tokenClient: RelayTokenClient(baseUri: deviceRelayBaseUri()),
                 platformToken: currentPlatformAccessToken,
               ),
               repository: remote,
             );
+            // Tap on the ongoing remote notification opens the chat page of
+            // the active desktop (or the devices list when nothing is paired).
+            Future<void> openFromNotification() async {
+              final desktop = await controller.activeDesktopForNotification();
+              final nav = rootNavigatorKey.currentState;
+              if (nav == null) return;
+              if (desktop == null) {
+                nav.push(
+                  MaterialPageRoute(builder: (_) => const RemoteDevicesPage()),
+                );
+              } else {
+                nav.push(
+                  MaterialPageRoute(
+                    builder: (_) => RemoteChatPage(desktop: desktop),
+                  ),
+                );
+              }
+            }
+
+            final coordinator = MobileBackgroundCoordinator.instance;
+            coordinator.remoteTaps.listen(
+              (_) => unawaited(openFromNotification()),
+            );
+            if (coordinator.takePendingRemoteTap()) {
+              scheduleMicrotask(openFromNotification);
+            }
+            return controller;
           },
         ),
         ChangeNotifierProvider(

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../database/remote_repository.dart';
 import '../../models/relay_ticket.dart';
+import '../mobile_background.dart';
 import 'file_tunnel_client.dart';
 import 'relay_connection.dart';
 import 'relay_frames.dart';
@@ -13,6 +15,15 @@ import 'relay_token_client.dart';
 import 'remote_devices_api.dart';
 import 'remote_ticket_store.dart';
 import 'turn_client.dart';
+
+/// Whether [next] should keep the Android foreground service alive (M4-a).
+///
+/// Everything between ticket resolution and draining is "still trying": a lock
+/// screen that lands in `backoff` or `failed` mid-reconnect must not tear the
+/// service down. Only an intentional stop (`idle`) or a hard block (`blocked`)
+/// ends the remote-active period.
+bool remoteActiveFor(RemoteConnState next) =>
+    next != RemoteConnState.idle && next != RemoteConnState.blocked;
 
 /// One bubble on the chat page.
 ///
@@ -104,6 +115,7 @@ class RemoteSessionService extends ChangeNotifier {
 
   RemoteTurnClient? _turn;
   String? _activeDeviceId;
+  String? _pendingSubmissionId;
   List<PairedDesktop> _desktops = const <PairedDesktop>[];
   final List<RemoteChatMessage> _messages = <RemoteChatMessage>[];
   String? _lastError;
@@ -111,7 +123,8 @@ class RemoteSessionService extends ChangeNotifier {
   bool _turnInFlight = false;
   bool _disposed = false;
   RemoteDevicesApi? _devicesApi;
-  RemoteDevicesAvailability _devicesAvailability = RemoteDevicesAvailability.unknown;
+  RemoteDevicesAvailability _devicesAvailability =
+      RemoteDevicesAvailability.unknown;
   RemoteFileTunnelClient? _fileClient;
   Future<void>? _switchInFlight;
   String? _switchTarget;
@@ -119,6 +132,15 @@ class RemoteSessionService extends ChangeNotifier {
   /// The one user-facing sentence for `4003`. Kept as a constant so the banner
   /// cannot silently change while the flag is still set.
   static const String repairMessage = '配对已失效，需要重新配对。';
+
+  /// Protocol errors that mean "not now" rather than "never": the queued
+  /// `start_turn` stays in the outbox and is replayed on the next `ready`.
+  static const Set<String> _transientProtocolErrors = <String>{
+    'coordination_unavailable',
+    'desktop_busy',
+    'desktop_unavailable',
+    'temporarily_unavailable',
+  };
 
   // --- exposed state -------------------------------------------------------
 
@@ -174,6 +196,7 @@ class RemoteSessionService extends ChangeNotifier {
       throw const RelayPairingException('配对码应为 6 位数字');
     }
     final phoneId = await _ticketStore.phoneDeviceId();
+    await _ticketStore.warmUp(phoneId);
     final platformToken = await _platformToken();
     if (platformToken == null || platformToken.isEmpty) {
       throw const RelayPairingException('未登录 ThinkBuddy 账号，无法配对');
@@ -259,13 +282,52 @@ class RemoteSessionService extends ChangeNotifier {
       _releaseFileClient();
       _turn = null;
       _turnInFlight = false;
+      _pendingSubmissionId = null;
     }
     await refreshDesktops();
   }
 
   Future<void> refreshDesktops() async {
+    final previousName = _activeDesktopName;
     _desktops = await _repository.listDesktops();
+    final currentName = _activeDesktopName;
+    if (currentName != previousName &&
+        _activeDeviceId != null &&
+        remoteActiveFor(state)) {
+      // The desktop announced a name after the notification already showed one
+      // (or the row changed): refresh the ongoing notification title.
+      unawaited(
+        MobileBackgroundCoordinator.instance.setRemoteActive(
+          true,
+          deviceName: currentName,
+        ),
+      );
+    }
     _notify();
+  }
+
+  String get _activeDesktopName {
+    final deviceId = _activeDeviceId;
+    if (deviceId == null) return '';
+    for (final desktop in _desktops) {
+      if (desktop.deviceId == deviceId) return desktop.displayName;
+    }
+    return '';
+  }
+
+  /// Desktop the remote-notification tap should open.
+  ///
+  /// Prefers the active desktop; before any connection it falls back to the
+  /// first paired computer (newest pairing first, same as the devices list),
+  /// or null when nothing is paired.
+  Future<PairedDesktop?> activeDesktopForNotification() async {
+    final active = _activeDeviceId;
+    if (active != null) return _repository.findDesktop(active);
+    final list = _desktops.isNotEmpty
+        ? _desktops
+        : await _repository.listDesktops();
+    if (list.isEmpty) return null;
+    return _repository.findDesktop(list.first.deviceId);
   }
 
   /// Devices page: local Drift only, so it works offline.
@@ -288,6 +350,9 @@ class RemoteSessionService extends ChangeNotifier {
       platformToken: _platformToken,
     );
     try {
+      // The devices list uses the phone's own ticket; load it from the secure
+      // store before `api.list()` reads it synchronously.
+      await _ticketStore.warmUp(await _ticketStore.phoneDeviceId());
       final summaries = await api.list();
       for (final summary in summaries) {
         await _repository.applyDeviceSnapshot(
@@ -327,6 +392,7 @@ class RemoteSessionService extends ChangeNotifier {
       _messages.clear();
       _turn = null;
       _turnInFlight = false;
+      _pendingSubmissionId = null;
       _releaseFileClient();
     }
     _activeDeviceId = deviceId;
@@ -380,6 +446,7 @@ class RemoteSessionService extends ChangeNotifier {
     // the next dial resume from `after_seq`.
     _turn = null;
     _turnInFlight = false;
+    _pendingSubmissionId = null;
     _messages.clear();
     _lastError = null;
     _desktopOnline = false;
@@ -417,12 +484,26 @@ class RemoteSessionService extends ChangeNotifier {
     }
     final submissionId = _uuid.v4();
     final turn = _turnClient();
+    final frame = turn.buildStartTurnFrame(
+      content: content,
+      clientSubmissionId: submissionId,
+      sessionId: turn.sessionId,
+    );
+    // Enqueue before sending: if the process dies right after the frame left,
+    // the next `ready` replays the exact same bytes with the same
+    // `client_submission_id` and the desktop deduplicates on it.
+    await _repository.enqueueCommand(
+      commandId: submissionId,
+      deviceId: deviceId,
+      frameJson: frame,
+    );
+    _pendingSubmissionId = submissionId;
     _messages.add(
       RemoteChatMessage(id: 'u:$submissionId', fromUser: true, text: content),
     );
-    turn.startTurn(
-      content: content,
-      clientSubmissionId: submissionId,
+    turn.sendPreparedStart(
+      frame: frame,
+      submissionId: submissionId,
       sessionId: turn.sessionId,
     );
     _turnInFlight = true;
@@ -472,14 +553,32 @@ class RemoteSessionService extends ChangeNotifier {
   }
 
   Future<RelayTarget> _resolveTarget(String deviceId) async {
+    await _ticketStore.warmUp(deviceId);
     final cached = _ticketStore.load(deviceId);
     final phoneId = await _ticketStore.phoneDeviceId();
-    final ticket = await _tokenClient.ensureFresh(
-      deviceId: deviceId,
-      cached: cached,
-      phoneId: phoneId,
-      platformToken: _platformToken,
-    );
+    final RelayTicket ticket;
+    try {
+      ticket = await _tokenClient.ensureFresh(
+        deviceId: deviceId,
+        cached: cached,
+        phoneId: phoneId,
+        platformToken: _platformToken,
+      );
+    } on RelayHttpException catch (error) {
+      _lastError = _ticketErrorMessage(error);
+      // A wiped Keystore / reinstalled app has no ticket and a new phone id,
+      // so the relay rejects the exchange with 401/403 while Drift still
+      // holds the paired desktop. That is a revoked pairing, not a transient
+      // failure: stop retrying and let the UI offer "pair again".
+      if (error.isCredentialRejection &&
+          error.code != 'platform_token_unavailable' &&
+          await _repository.findDesktop(deviceId) != null) {
+        _connection.markPairingRevoked();
+        _lastError = repairMessage;
+      }
+      _notify();
+      rethrow;
+    }
     if (cached == null || cached.accessToken != ticket.accessToken) {
       await _ticketStore.save(ticket);
     }
@@ -487,6 +586,11 @@ class RemoteSessionService extends ChangeNotifier {
       socketUri: RelayEndpoints.phoneSocketUri(_tokenClient.baseUri, deviceId),
       accessToken: ticket.accessToken,
     );
+  }
+
+  static String _ticketErrorMessage(RelayHttpException error) {
+    if (error.statusCode == 0) return '换票失败，请检查网络后重试。';
+    return '换票失败，请稍后重试（HTTP ${error.statusCode}）';
   }
 
   void _sendRaw(String frame) {
@@ -502,6 +606,12 @@ class RemoteSessionService extends ChangeNotifier {
     } else if (next == RemoteConnState.ready) {
       _lastError = null;
     }
+    unawaited(
+      MobileBackgroundCoordinator.instance.setRemoteActive(
+        remoteActiveFor(next),
+        deviceName: _activeDesktopName,
+      ),
+    );
     _notify();
   }
 
@@ -511,10 +621,16 @@ class RemoteSessionService extends ChangeNotifier {
     _desktopOnline = true;
 
     // 1. Unacked commands first: a cancel issued while offline must land before
-    //    anything else, and it keeps its original command_id.
+    //    anything else, and it keeps its original command_id. A queued
+    //    `start_turn` is replayed byte-for-byte with the same
+    //    `client_submission_id`, so the desktop executes it at most once.
     try {
       for (final command in await _repository.pendingCommands(deviceId)) {
         _sendRaw(command.frameJson);
+        if (_pendingSubmissionId == null) {
+          final restored = _startSubmissionIdOf(command.frameJson);
+          if (restored != null) _pendingSubmissionId = restored;
+        }
       }
     } on Object catch (error) {
       _log('outbox flush failed: $error');
@@ -532,11 +648,29 @@ class RemoteSessionService extends ChangeNotifier {
           sessionId: cursor.sessionId,
         );
         _log('resuming ${cursor.turnId} after_seq=${cursor.lastSeq}');
+        // A cursor with `lastSeq == 0` means the desktop created the turn but
+        // nothing arrived yet; the outbox restore above already recovered the
+        // matching `client_submission_id` when the start frame is pending.
       }
     } on Object catch (error) {
       _log('resume failed: $error');
     }
     _notify();
+  }
+
+  /// `client_submission_id` of a queued `start_turn` frame, or null.
+  static String? _startSubmissionIdOf(String frameJson) {
+    try {
+      final decoded = jsonDecode(frameJson);
+      if (decoded is Map<String, Object?> &&
+          decoded['type'] == RelayFrameTypes.startTurn) {
+        final id = decoded['client_submission_id'];
+        if (id is String && id.isNotEmpty) return id;
+      }
+    } on FormatException {
+      // Not JSON: nothing to recover.
+    }
+    return null;
   }
 
   void _onBusinessFrame(String raw) {
@@ -551,6 +685,11 @@ class RemoteSessionService extends ChangeNotifier {
       case RemoteStreamEventFrame(:final event):
         final isReplay = event.seq != 0 && event.seq <= rendered;
         if (event.hasContent && !isReplay) _appendAssistantText(event);
+        // The first real event proves the desktop accepted the start_turn:
+        // the outbox row is no longer needed for replay.
+        if (event.turnId.isNotEmpty || event.seq >= 1) {
+          _clearPendingSubmission();
+        }
         if (event.isDone) {
           _finishTurn(event.turnId);
         }
@@ -562,6 +701,12 @@ class RemoteSessionService extends ChangeNotifier {
         }
       case RemoteProtocolErrorFrame(:final message, :final errorCode):
         _lastError = message.isEmpty ? errorCode : message;
+        // A rejected start_turn (invalid frame, unsupported capability, …) is
+        // not worth replaying; a transient error (coordination_unavailable)
+        // keeps the row so the next `ready` retries the same submission id.
+        if (!_transientProtocolErrors.contains(errorCode)) {
+          _clearPendingSubmission();
+        }
         _messages.add(
           RemoteChatMessage(
             id: 'e:${_messages.length}',
@@ -599,6 +744,13 @@ class RemoteSessionService extends ChangeNotifier {
     );
   }
 
+  void _clearPendingSubmission() {
+    final pending = _pendingSubmissionId;
+    if (pending == null) return;
+    _pendingSubmissionId = null;
+    unawaited(_repository.deleteCommand(pending));
+  }
+
   void _finishTurn(String turnId) {
     if (turnId.isNotEmpty) {
       final id = 'a:$turnId';
@@ -608,6 +760,8 @@ class RemoteSessionService extends ChangeNotifier {
       }
       unawaited(_repository.deleteCursor(turnId));
     }
+    // Fallback cleanup: normally the first StreamEvent already removed it.
+    _clearPendingSubmission();
     _turnInFlight = false;
     _turn?.endTurn();
   }
@@ -664,6 +818,7 @@ class RemoteSessionService extends ChangeNotifier {
     final target = deviceId ?? _activeDeviceId;
     if (target == null) return null;
     final phoneId = await _ticketStore.phoneDeviceId();
+    await _ticketStore.warmUp(target);
     final cached = _ticketStore.load(target);
     final ticket = await _tokenClient.ensureFresh(
       deviceId: target,
@@ -727,6 +882,7 @@ class RemoteSessionService extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    unawaited(MobileBackgroundCoordinator.instance.setRemoteActive(false));
     _releaseFileClient();
     _devicesApi?.close();
     unawaited(_stateSub.cancel());

@@ -18791,7 +18791,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
 
   @override
-  String get remoteStatusRepair => '配对已失效，请重新配对。';
+  String get remoteStatusRepair => '这台电脑已解除与本机的配对，请重新配对。';
 
   @override
   String get remoteStatusFailed => '连接失败';
@@ -18891,6 +18891,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteRepairAction => '重新配对';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return '正在遥控 $device';
+  }
+
+  @override
+  String get remoteNotificationBody => '已连接';
+
+  @override
+  String get remoteDesktopRevokedBadge => '已失效';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      '电脑端可在托盘「已配对手机…」里解除某台手机的配对；若本机已被解除，重新输入电脑上新的 6 位配对码即可。';
+
+  @override
+  String get remoteDesktopOfflineBanner => '电脑当前离线，恢复后会自动继续';
 
   @override
   String get remoteFilesDownload => '下载';
@@ -37578,7 +37596,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
 
   @override
-  String get remoteStatusRepair => '配对已失效，请重新配对。';
+  String get remoteStatusRepair => '这台电脑已解除与本机的配对，请重新配对。';
 
   @override
   String get remoteStatusFailed => '连接失败';
@@ -37678,6 +37696,24 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get remoteRepairAction => '重新配对';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return '正在遥控 $device';
+  }
+
+  @override
+  String get remoteNotificationBody => '已连接';
+
+  @override
+  String get remoteDesktopRevokedBadge => '已失效';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      '电脑端可在托盘「已配对手机…」里解除某台手机的配对；若本机已被解除，重新输入电脑上新的 6 位配对码即可。';
+
+  @override
+  String get remoteDesktopOfflineBanner => '电脑当前离线，恢复后会自动继续';
 
   @override
   String get remoteFilesDownload => '下载';
@@ -56433,7 +56469,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remoteStatusBlocked => '這台電腦的手機位已滿（最多 4 台），請先在電腦上登出其他手機。';
 
   @override
-  String get remoteStatusRepair => '配對已失效，請重新配對。';
+  String get remoteStatusRepair => '這台電腦已解除與本機的配對，請重新配對。';
 
   @override
   String get remoteStatusFailed => '連線失敗';
@@ -56533,6 +56569,24 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteRepairAction => '重新配對';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return '正在遙控 $device';
+  }
+
+  @override
+  String get remoteNotificationBody => '已連線';
+
+  @override
+  String get remoteDesktopRevokedBadge => '已失效';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      '電腦端可在托盤「已配對手機…」裡解除某台手機的配對；若本機已被解除，重新輸入電腦上新的 6 位配對碼即可。';
+
+  @override
+  String get remoteDesktopOfflineBanner => '電腦目前離線，恢復後會自動繼續';
 
   @override
   String get remoteFilesDownload => '下載';

@@ -34743,7 +34743,7 @@ abstract class AppLocalizations {
   /// Banner shown when the pairing was revoked (4003).
   ///
   /// In en, this message translates to:
-  /// **'The pairing is no longer valid. Pair this computer again.'**
+  /// **'This computer removed the pairing with this phone. Pair it again.'**
   String get remoteStatusRepair;
 
   /// Connection status after a failed attempt.
@@ -34943,6 +34943,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pair again'**
   String get remoteRepairAction;
+
+  /// Ongoing notification title while a remote-control socket is active; {device} is the paired computer's name.
+  ///
+  /// In en, this message translates to:
+  /// **'Controlling {device}'**
+  String remoteNotificationTitle(String device);
+
+  /// Ongoing notification body while the phone is connected to a paired computer.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get remoteNotificationBody;
+
+  /// Badge on a paired-computer row whose pairing was revoked and must be paired again.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked'**
+  String get remoteDesktopRevokedBadge;
+
+  /// Help text on the pairing form explaining that the computer can revoke a phone and how to pair again.
+  ///
+  /// In en, this message translates to:
+  /// **'You can revoke a phone from the computer\'s tray menu (\"Paired phones…\"). If this phone was revoked, enter a new 6-digit pairing code from the computer to pair again.'**
+  String get remotePairingRevokedHelp;
+
+  /// Banner on the remote chat page while the socket is connected but the computer reports offline.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer is offline. It will continue when it is back.'**
+  String get remoteDesktopOfflineBanner;
 
   /// Action that downloads a file onto the phone.
   ///

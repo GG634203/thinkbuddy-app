@@ -19940,7 +19940,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'The pairing is no longer valid. Pair this computer again.';
+      'This computer removed the pairing with this phone. Pair it again.';
 
   @override
   String get remoteStatusFailed => 'Connection failed';
@@ -20045,6 +20045,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteRepairAction => 'Pair again';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return 'Controlling $device';
+  }
+
+  @override
+  String get remoteNotificationBody => 'Connected';
+
+  @override
+  String get remoteDesktopRevokedBadge => 'Revoked';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      'You can revoke a phone from the computer\'s tray menu (\"Paired phones…\"). If this phone was revoked, enter a new 6-digit pairing code from the computer to pair again.';
+
+  @override
+  String get remoteDesktopOfflineBanner =>
+      'The computer is offline. It will continue when it is back.';
 
   @override
   String get remoteFilesDownload => 'Download';

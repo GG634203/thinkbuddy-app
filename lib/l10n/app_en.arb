@@ -25816,7 +25816,7 @@
   "remoteStatusOffline": "Computer offline",
   "remoteStatusRetrying": "Connection lost, retrying…",
   "remoteStatusBlocked": "This computer already has the maximum number of phones connected.",
-  "remoteStatusRepair": "The pairing is no longer valid. Pair this computer again.",
+  "remoteStatusRepair": "This computer removed the pairing with this phone. Pair it again.",
   "remoteStatusFailed": "Connection failed",
   "remoteSignInRequired": "Sign in to your ThinkBuddy account first.",
   "remoteUnpair": "Unpair",
@@ -26008,6 +26008,31 @@
   "remoteRepairAction": "Pair again",
   "@remoteRepairAction": {
     "description": "Button that opens the pairing page to pair again (chat banner and file error banner)."
+  },
+  "remoteNotificationTitle": "Controlling {device}",
+  "@remoteNotificationTitle": {
+    "description": "Ongoing notification title while a remote-control socket is active; {device} is the paired computer's name.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotificationBody": "Connected",
+  "@remoteNotificationBody": {
+    "description": "Ongoing notification body while the phone is connected to a paired computer."
+  },
+  "remoteDesktopRevokedBadge": "Revoked",
+  "@remoteDesktopRevokedBadge": {
+    "description": "Badge on a paired-computer row whose pairing was revoked and must be paired again."
+  },
+  "remotePairingRevokedHelp": "You can revoke a phone from the computer's tray menu (\"Paired phones…\"). If this phone was revoked, enter a new 6-digit pairing code from the computer to pair again.",
+  "@remotePairingRevokedHelp": {
+    "description": "Help text on the pairing form explaining that the computer can revoke a phone and how to pair again."
+  },
+  "remoteDesktopOfflineBanner": "The computer is offline. It will continue when it is back.",
+  "@remoteDesktopOfflineBanner": {
+    "description": "Banner on the remote chat page while the socket is connected but the computer reports offline."
   },
   "remoteFilesDownload": "Download",
   "@remoteFilesDownload": {

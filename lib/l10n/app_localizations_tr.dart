@@ -20051,7 +20051,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'Eşleştirme geçersiz. Bilgisayarı yeniden eşleştirin.';
+      'Bu bilgisayar bu telefonla eşleştirmeyi kaldırdı. Yeniden eşleştirin.';
 
   @override
   String get remoteStatusFailed => 'Bağlantı başarısız';
@@ -20157,6 +20157,25 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteRepairAction => 'Yeniden eşleştir';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return '$device yönetiliyor';
+  }
+
+  @override
+  String get remoteNotificationBody => 'Bağlandı';
+
+  @override
+  String get remoteDesktopRevokedBadge => 'Kaldırıldı';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      'Bilgisayarın sistem tepsisi menüsünden («Eşleştirilmiş telefonlar…») bir telefonun eşleştirmesini kaldırabilirsiniz. Bu telefonun eşleştirmesi kaldırıldıysa bilgisayardaki yeni 6 haneli eşleştirme kodunu girin.';
+
+  @override
+  String get remoteDesktopOfflineBanner =>
+      'Bilgisayar çevrimdışı. Geri geldiğinde otomatik olarak devam eder.';
 
   @override
   String get remoteFilesDownload => 'İndir';

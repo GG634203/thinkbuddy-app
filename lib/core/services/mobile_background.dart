@@ -74,6 +74,7 @@ class MobileBackgroundCoordinator extends ChangeNotifier
   AppLocalizations? _l10n;
   int? _overlayProgressColor;
   bool _initialized = false;
+  bool _bound = false;
   bool _foreground = true;
   bool get isForeground => _foreground;
   bool get supported =>
@@ -84,6 +85,26 @@ class MobileBackgroundCoordinator extends ChangeNotifier
   Future<void>? _tail;
   Timer? _updateTimer;
   int _revision = 0;
+  bool _remoteActive = false;
+  String _remoteDeviceName = '';
+  final StreamController<void> _remoteTap = StreamController<void>.broadcast();
+  Stream<void> get remoteTaps => _remoteTap.stream;
+  bool _pendingRemoteTap = false;
+
+  /// Returns whether a remote-notification tap arrived before anyone listened.
+  bool takePendingRemoteTap() {
+    final value = _pendingRemoteTap;
+    _pendingRemoteTap = false;
+    return value;
+  }
+
+  void _emitRemoteTap() {
+    if (_remoteTap.hasListener) {
+      _remoteTap.add(null);
+    } else {
+      _pendingRemoteTap = true;
+    }
+  }
 
   @visibleForTesting
   Set<String> get activeTaskIds => Set.unmodifiable(_tasks.keys);
@@ -93,15 +114,27 @@ class MobileBackgroundCoordinator extends ChangeNotifier
   Future<void> initialize() async {
     if (!supported || _initialized) return;
     _initialized = true;
-    _foreground =
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    WidgetsBinding.instance.addObserver(this);
-    _channel.setMethodCallHandler(_handleNativeCall);
+    try {
+      _foreground =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+      WidgetsBinding.instance.addObserver(this);
+      _channel.setMethodCallHandler(_handleNativeCall);
+      _bound = true;
+    } catch (error) {
+      // Plain unit tests have no Flutter binding; leave the coordinator inert
+      // instead of surfacing an uncaught async error from remote state changes.
+      debugPrint('[MobileBackground] initialize unavailable: $error');
+      return;
+    }
     await _enqueue(() async {
       final pending = await _channel.invokeMethod<String>(
         'takePendingConversation',
       );
       if (pending != null) NotificationService.openConversation(pending);
+      final pendingRemote = await _channel.invokeMethod<bool>(
+        'takePendingRemote',
+      );
+      if (pendingRemote == true) _emitRemoteTap();
     });
   }
 
@@ -144,6 +177,20 @@ class MobileBackgroundCoordinator extends ChangeNotifier
       }
       await _sync();
     }
+  }
+
+  /// Keeps the existing foreground service alive while a remote-control socket
+  /// is active (M4-a). Native treats `remoteActive` as its own reason to run
+  /// the service; the revision bump in [_snapshot] is what makes it stick.
+  Future<void> setRemoteActive(bool active, {String? deviceName}) async {
+    if (!supported) return;
+    final name = deviceName ?? _remoteDeviceName;
+    if (active == _remoteActive && name == _remoteDeviceName) return;
+    _remoteActive = active;
+    _remoteDeviceName = name;
+    await initialize();
+    if (!_bound) return;
+    await _sync();
   }
 
   Future<void> start({
@@ -292,6 +339,7 @@ class MobileBackgroundCoordinator extends ChangeNotifier
     },
     'tasks': _tasks.values.map(_taskMap).toList(),
     'terminal': terminal,
+    'remoteActive': _remoteActive,
     'labels': {
       'app': 'Kelivo',
       'working': _l10n?.backgroundWorking ?? 'Working',
@@ -301,6 +349,12 @@ class MobileBackgroundCoordinator extends ChangeNotifier
       'close': _l10n?.commonClose ?? 'Close',
       'completed': _l10n?.backgroundCompleted ?? 'Generation complete',
       'stale': _l10n?.backgroundStale ?? 'Open Kelivo to check the task.',
+      'remoteTitle':
+          _l10n?.remoteNotificationTitle(_remoteDeviceName) ??
+          (_remoteDeviceName.isEmpty
+              ? 'Remote control'
+              : 'Remote control $_remoteDeviceName'),
+      'remoteBody': _l10n?.remoteNotificationBody ?? 'Connected',
     },
   };
 
@@ -388,6 +442,8 @@ class MobileBackgroundCoordinator extends ChangeNotifier
     if (call.method == 'openConversation') {
       final id = call.arguments as String?;
       if (id != null) NotificationService.openConversation(id);
+    } else if (call.method == 'openRemote') {
+      _emitRemoteTap();
     } else if (call.method == 'cancelTasks' || call.method == 'interrupted') {
       final args = Map<String, dynamic>.from(call.arguments as Map? ?? {});
       final ids = (args['ids'] as List? ?? []).cast<String>().toSet();
@@ -457,10 +513,12 @@ class MobileBackgroundCoordinator extends ChangeNotifier
   @override
   void dispose() {
     _cancelUpdateTimer();
-    if (_initialized) {
+    if (_bound) {
       WidgetsBinding.instance.removeObserver(this);
       _channel.setMethodCallHandler(null);
+      _bound = false;
     }
+    _remoteTap.close();
     super.dispose();
   }
 }

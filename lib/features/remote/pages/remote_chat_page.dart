@@ -14,6 +14,33 @@ import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
 import 'remote_files_page.dart';
+import 'remote_pairing_page.dart';
+
+/// Banner line for the remote chat page, extracted so the precedence rules are
+/// testable without a widget tree (M5-4 regression).
+///
+/// Order matters: a blocked connection and a revoked pairing outrank a generic
+/// failure message, and `draining` is treated as "connected but the desktop is
+/// offline" because `relay.presence{online:false}` moves the socket there
+/// without closing it.
+String? remoteChatBannerText(
+  AppLocalizations l10n, {
+  required bool isBlocked,
+  required bool needsRepairing,
+  required RemoteConnState state,
+  required bool desktopOnline,
+  required String? lastError,
+}) {
+  if (isBlocked) return l10n.remoteStatusBlocked;
+  if (needsRepairing) return l10n.remoteStatusRepair;
+  if (state == RemoteConnState.ready || state == RemoteConnState.draining) {
+    return desktopOnline ? null : l10n.remoteDesktopOfflineBanner;
+  }
+  // Any other stop state keeps its own message (`4003`, `relay.error`, …):
+  // it is already user-facing, and replacing it with a generic line would
+  // throw away the only diagnostic the user can report.
+  return lastError;
+}
 
 /// The remote conversation: one turn at a time on the paired PC.
 ///
@@ -68,6 +95,17 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     );
   }
 
+  /// Revoked pairing: send the user to the pairing form; when a computer is
+  /// paired again the chat page immediately re-dials it.
+  Future<void> _repairPairing() async {
+    final controller = context.read<RemoteController>();
+    final desktop = await Navigator.of(context).push<PairedDesktop>(
+      MaterialPageRoute(builder: (_) => const RemotePairingPage()),
+    );
+    if (desktop == null || !mounted) return;
+    await controller.open(desktop);
+  }
+
   Future<void> _send() async {
     final text = _inputCtl.text;
     if (text.trim().isEmpty) return;
@@ -92,6 +130,10 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
       _lastMessageCount = messages.length;
       _scrollToBottomSoon();
     }
+    final bannerText = _bannerText(l10n, session);
+    final needsRepairing = session.needsRepairing;
+    final retryable =
+        session.isBlocked || session.state == RemoteConnState.failed;
 
     return Scaffold(
       appBar: AppBar(
@@ -143,15 +185,18 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
       ),
       body: Column(
         children: [
-          if (_bannerText(l10n, session) != null)
+          if (bannerText != null)
             _Banner(
-              text: _bannerText(l10n, session)!,
-              onRetry:
-                  session.isBlocked || session.state == RemoteConnState.failed
+              text: bannerText,
+              onRetry: needsRepairing
+                  ? _repairPairing
+                  : retryable
                   ? controller.retry
                   : null,
-              retryLabel: l10n.remoteRetry,
-              tone: session.isBlocked || session.needsRepairing
+              retryLabel: needsRepairing
+                  ? l10n.remoteRepairAction
+                  : l10n.remoteRetry,
+              tone: session.isBlocked || needsRepairing
                   ? _BannerTone.warning
                   : _BannerTone.error,
             ),
@@ -197,15 +242,15 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     };
   }
 
-  String? _bannerText(AppLocalizations l10n, RemoteSessionService session) {
-    if (session.isBlocked) return l10n.remoteStatusBlocked;
-    if (session.needsRepairing) return l10n.remoteStatusRepair;
-    // Any other stop state keeps its own message (`4003`, `relay.error`, …):
-    // it is already user-facing, and replacing it with a generic line would
-    // throw away the only diagnostic the user can report.
-    if (session.state != RemoteConnState.ready) return session.lastError;
-    return null;
-  }
+  String? _bannerText(AppLocalizations l10n, RemoteSessionService session) =>
+      remoteChatBannerText(
+        l10n,
+        isBlocked: session.isBlocked,
+        needsRepairing: session.needsRepairing,
+        state: session.state,
+        desktopOnline: session.desktopOnline,
+        lastError: session.lastError,
+      );
 }
 
 class _Bubble extends StatelessWidget {

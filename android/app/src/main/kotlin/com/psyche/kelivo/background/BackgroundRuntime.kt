@@ -59,7 +59,9 @@ class BackgroundRuntime(private val context: Context) {
         const val NOTIFICATION_ID = 7
         const val NOTIFICATION_PERMISSION_REQUEST = 4301
         const val CONVERSATION_EXTRA = "kelivo.background.conversation"
+        const val REMOTE_FLAG = "kelivo.background.remote"
         private const val PENDING_CONVERSATION = "pending_conversation"
+        private const val PENDING_REMOTE = "pending_remote"
     }
 
     private val prefs = context.getSharedPreferences("kelivo_background", Context.MODE_PRIVATE)
@@ -70,6 +72,10 @@ class BackgroundRuntime(private val context: Context) {
     private var revision = -1L
     private var serviceStarting = false
     private var blocked = false
+    /** The phone is holding or re-establishing a remote-control socket. Keeps
+     * the existing generation foreground service alive on its own (M4-a), even
+     * when no local generation task is running or androidEnabled is off. */
+    private var remoteActive = false
     private var settings: Map<*, *> = emptyMap<String, Any>()
     private var labels: Map<*, *> = emptyMap<String, Any>()
     var tasks: List<BackgroundTask> = emptyList()
@@ -89,7 +95,7 @@ class BackgroundRuntime(private val context: Context) {
     fun setting(key: String) = settings[key]
     private val scheduledRuns = mutableSetOf<String>()
     val hasScheduledRuns get() = scheduledRuns.isNotEmpty()
-    fun shouldRunService() = ((enabled("androidEnabled") && tasks.isNotEmpty()) || hasScheduledRuns) && !blocked
+    fun shouldRunService() = ((enabled("androidEnabled") && tasks.isNotEmpty()) || hasScheduledRuns || remoteActive) && !blocked
 
     fun beginScheduledRun(id: String) {
         scheduledRuns.add(id)
@@ -118,6 +124,11 @@ class BackgroundRuntime(private val context: Context) {
                             val id = prefs.getString(PENDING_CONVERSATION, null)
                             prefs.edit().remove(PENDING_CONVERSATION).apply()
                             result.success(id)
+                        }
+                        "takePendingRemote" -> {
+                            val pending = prefs.getBoolean(PENDING_REMOTE, false)
+                            prefs.edit().remove(PENDING_REMOTE).apply()
+                            result.success(pending)
                         }
                         "requestPermission" -> {
                             requestPermission(call.arguments as? String ?: "")
@@ -168,6 +179,7 @@ class BackgroundRuntime(private val context: Context) {
         val nextRevision = (args["revision"] as? Number)?.toLong() ?: return
         if (nextRevision <= revision) return
         revision = nextRevision
+        remoteActive = args["remoteActive"] == true
         val previousIds = tasks.map { it.id }.toSet()
         val wasEnabled = enabled("androidEnabled")
         val wasPrivate = enabled("privacyMode")
@@ -228,7 +240,11 @@ class BackgroundRuntime(private val context: Context) {
 
     fun stopTasks(reason: String? = null) {
         val ids = tasks.map { it.id }
-        blocked = true
+        // Stopping local generation must not tear down a live remote-control
+        // session: only block restarts when nothing remote is keeping it up.
+        // Known limit (not handled here): GenerationForegroundService.onTimeout
+        // (Android 15+ ~6h DATA_SYNC cap) also routes through stopTasks.
+        blocked = !remoteActive
         if (reason != null) recordError(reason)
         (context as? KelivoApplication)?.scheduledTasks?.stopAll(reason ?: "cancelled")
         channel?.invokeMethod(if (reason == null) "cancelTasks" else "interrupted",
@@ -244,6 +260,12 @@ class BackgroundRuntime(private val context: Context) {
     }
 
     fun receiveConversation(intent: Intent?) {
+        if (intent?.getBooleanExtra(REMOTE_FLAG, false) == true) {
+            intent.removeExtra(REMOTE_FLAG)
+            if (!dartReady) prefs.edit().putBoolean(PENDING_REMOTE, true).apply()
+            else channel?.invokeMethod("openRemote", null)
+            return
+        }
         val id = intent?.getStringExtra(CONVERSATION_EXTRA)?.takeIf { it.isNotBlank() } ?: return
         intent.removeExtra(CONVERSATION_EXTRA)
         if (!dartReady) prefs.edit().putString(PENDING_CONVERSATION, id).apply()
@@ -254,12 +276,14 @@ class BackgroundRuntime(private val context: Context) {
         context.startActivity(openIntent(id))
     }
 
-    fun openIntent(id: String) = Intent(context, MainActivity::class.java)
+    fun openIntent(id: String, remote: Boolean = false) = Intent(context, MainActivity::class.java)
         .putExtra(CONVERSATION_EXTRA, id)
+        .putExtra(REMOTE_FLAG, remote)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
     fun buildNotification(): Notification {
         ensureChannel()
+        if (tasks.isEmpty() && remoteActive) return buildRemoteNotification()
         val task = tasks.firstOrNull()
         val title = if (tasks.size > 1) "${tasks.size} ${label("tasks", "Tasks")}" else task?.title ?: context.getString(R.string.app_name)
         val content = task?.detail ?: label("working", "Working")
@@ -296,6 +320,23 @@ class BackgroundRuntime(private val context: Context) {
             .build()
     }
 
+    /** Remote-only ongoing notification: no task, no stop action, no live-update
+     * promotion, and no chronometer (a remote session has no measured duration). */
+    private fun buildRemoteNotification(): Notification {
+        val title = label("remoteTitle", "Remote control")
+        val content = label("remoteBody", "Connected")
+        val open = PendingIntent.getActivity(context, 7, openIntent("", remote = true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_background_generation)
+            .setContentTitle(title).setContentText(content)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content))
+            .setOngoing(true).setOnlyAlertOnce(true).setSilent(true)
+            .setWhen(System.currentTimeMillis())
+            .setContentIntent(open).setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
@@ -323,6 +364,7 @@ class BackgroundRuntime(private val context: Context) {
         return mapOf(
             "foregroundServiceActive" to (service != null && shouldRunService()),
             "activeTasks" to tasks.size,
+            "remoteActive" to remoteActive,
             "notificationsAuthorized" to NotificationManagerCompat.from(context).areNotificationsEnabled(),
             "ongoingChannelEnabled" to channelEnabled(CHANNEL_ID),
             "completionChannelEnabled" to channelEnabled("kelivo_bg_chat_v2"),

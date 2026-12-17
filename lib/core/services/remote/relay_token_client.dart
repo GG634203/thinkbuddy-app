@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
@@ -81,11 +83,15 @@ class RelayHttpException implements Exception {
     required this.statusCode,
     required this.code,
     required this.message,
+    this.retryAfter,
   });
 
   final int statusCode;
   final String code;
   final String message;
+
+  /// Parsed `Retry-After` response header, if the relay sent one (seconds).
+  final Duration? retryAfter;
 
   /// 401/403 mean the request's credential claim was not accepted — the case
   /// the client cannot fix by waiting. That covers a dead platform token as
@@ -110,12 +116,40 @@ class RelayTokenClient {
     required Uri baseUri,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 10),
+    Future<void> Function(Duration) delay = Future<void>.delayed,
+    double Function()? rand,
   }) : _baseUri = baseUri,
-       _client = httpClient ?? http.Client();
+       _client = httpClient ?? http.Client(),
+       _delay = delay,
+       _rand = rand ?? math.Random().nextDouble;
 
   final Uri _baseUri;
   final http.Client _client;
   final Duration timeout;
+  final Future<void> Function(Duration) _delay;
+  final double Function() _rand;
+
+  /// Largest wait a `Retry-After` header may impose; anything longer is cap.
+  static const Duration _maxRetryAfter = Duration(seconds: 10);
+
+  /// Base delays between the 4 attempts (3 retries); jittered ±20%.
+  static const List<Duration> _retryBackoff = <Duration>[
+    Duration(milliseconds: 500),
+    Duration(milliseconds: 1500),
+    Duration(seconds: 3),
+  ];
+
+  /// HTTP statuses that mean "try again shortly". Everything else (400, 401,
+  /// 403, 404, …) is a decision, not a transient fault.
+  static const Set<int> _retryableStatuses = <int>{
+    408,
+    425,
+    429,
+    500,
+    502,
+    503,
+    504,
+  };
 
   /// Keyed by `deviceId:role`; one in-flight refresh per ticket, ever.
   final Map<String, Future<RelayTicket>> _inflight =
@@ -151,7 +185,7 @@ class RelayTokenClient {
     final key = '$deviceId:$role';
     return _singleFlight(
       key,
-      () => _post(
+      () => _postWithRetry(
         RelayEndpoints.tokenUri(_baseUri),
         body: <String, Object?>{
           'grant_type': 'platform',
@@ -184,7 +218,7 @@ class RelayTokenClient {
     final key = '${ticket.deviceId}:${ticket.role}';
     return _singleFlight(
       key,
-      () => _post(
+      () => _postWithRetry(
         RelayEndpoints.tokenUri(_baseUri),
         body: <String, Object?>{
           'grant_type': 'refresh',
@@ -247,7 +281,7 @@ class RelayTokenClient {
     required String code,
     required String phoneLabel,
   }) async {
-    final json = await _post(
+    final json = await _postWithRetry(
       RelayEndpoints.pairingVerifyUri(_baseUri),
       accessToken: accessToken,
       body: <String, Object?>{'code': code, 'phone_label': phoneLabel},
@@ -288,6 +322,63 @@ class RelayTokenClient {
     return future.whenComplete(() {
       if (identical(_inflight[key], future)) _inflight.remove(key);
     });
+  }
+
+  /// Runs [_post] up to 4 times (initial + 3 retries) for transient faults.
+  ///
+  /// Only `408/425/429/5xx` and network/timeout errors are retried; a 4xx
+  /// decision is thrown immediately. The final failure rethrows the original
+  /// exception untouched (same status/code/message). Callers keep this inside
+  /// `_singleFlight`, so concurrent requests for one ticket share one chain.
+  Future<Map<String, dynamic>> _postWithRetry(
+    Uri uri, {
+    required Map<String, Object?> body,
+    String? accessToken,
+  }) async {
+    const maxAttempts = 4;
+    for (var attempt = 0; ; attempt++) {
+      final isLast = attempt >= maxAttempts - 1;
+      try {
+        return await _post(uri, body: body, accessToken: accessToken);
+      } on RelayHttpException catch (error) {
+        final retryable =
+            _retryableStatuses.contains(error.statusCode) ||
+            error.statusCode == 0; // timeout / network surfaced by [_post]
+        if (!retryable || isLast) rethrow;
+        await _delay(_retryDelay(attempt, error.retryAfter));
+      } on TimeoutException {
+        if (isLast) rethrow;
+        await _delay(_retryDelay(attempt, null));
+      } on SocketException {
+        if (isLast) rethrow;
+        await _delay(_retryDelay(attempt, null));
+      } on http.ClientException {
+        if (isLast) rethrow;
+        await _delay(_retryDelay(attempt, null));
+      }
+    }
+  }
+
+  Duration _retryDelay(int attempt, Duration? retryAfter) {
+    if (retryAfter != null) {
+      return retryAfter > _maxRetryAfter ? _maxRetryAfter : retryAfter;
+    }
+    final index = attempt < _retryBackoff.length
+        ? attempt
+        : _retryBackoff.length - 1;
+    final base = _retryBackoff[index];
+    final jitter = 1 + (_rand() * 2 - 1) * 0.2;
+    return Duration(milliseconds: (base.inMilliseconds * jitter).round());
+  }
+
+  static Duration? _parseRetryAfter(http.Response response) {
+    final raw = response.headers['retry-after']?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final seconds = int.tryParse(raw);
+    if (seconds == null) return null;
+    if (seconds <= 0) return Duration.zero;
+    final wait = Duration(seconds: seconds);
+    return wait > _maxRetryAfter ? _maxRetryAfter : wait;
   }
 
   Future<Map<String, dynamic>> _post(
@@ -331,6 +422,7 @@ class RelayTokenClient {
         statusCode: response.statusCode,
         code: code,
         message: message,
+        retryAfter: _parseRetryAfter(response),
       );
     }
     return decoded;

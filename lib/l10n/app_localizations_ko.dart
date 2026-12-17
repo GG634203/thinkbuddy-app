@@ -19336,7 +19336,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get remoteStatusBlocked => '이 컴퓨터의 휴대폰 자리가 가득 찼습니다(최대 4대).';
 
   @override
-  String get remoteStatusRepair => '페어링이 만료되었습니다. 다시 페어링하세요.';
+  String get remoteStatusRepair => '이 컴퓨터가 이 휴대폰과의 페어링을 해제했습니다. 다시 페어링하세요.';
 
   @override
   String get remoteStatusFailed => '연결 실패';
@@ -19437,6 +19437,25 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteRepairAction => '다시 페어링';
+
+  @override
+  String remoteNotificationTitle(String device) {
+    return '$device 제어 중';
+  }
+
+  @override
+  String get remoteNotificationBody => '연결됨';
+
+  @override
+  String get remoteDesktopRevokedBadge => '해제됨';
+
+  @override
+  String get remotePairingRevokedHelp =>
+      '컴퓨터의 트레이 메뉴에서 「페어링된 휴대폰…」을 통해 휴대폰 페어링을 해제할 수 있습니다. 이 휴대폰의 연결이 해제되었다면 컴퓨터에 표시된 새로운 6자리 페어링 코드를 다시 입력하세요.';
+
+  @override
+  String get remoteDesktopOfflineBanner =>
+      '컴퓨터가 오프라인 상태입니다. 다시 연결되면 자동으로 계속됩니다.';
 
   @override
   String get remoteFilesDownload => '다운로드';

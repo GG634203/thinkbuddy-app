@@ -92,9 +92,9 @@ class BackgroundRuntimeTest {
     }
     private fun task(id: String) = mapOf("id" to id, "conversationId" to "chat-$id", "title" to id,
         "detail" to "Generating", "startedAt" to System.currentTimeMillis(), "tokens" to 7)
-    private fun sync(m: Messenger, revision: Int, ids: List<String>, settings: Map<String, Any> = emptyMap(), terminal: Map<String, Any>? = null) {
+    private fun sync(m: Messenger, revision: Int, ids: List<String>, settings: Map<String, Any> = emptyMap(), terminal: Map<String, Any>? = null, remoteActive: Boolean = false) {
         m.call("sync", mapOf("revision" to revision, "settings" to settings,
-            "tasks" to ids.map(::task), "terminal" to terminal))
+            "tasks" to ids.map(::task), "terminal" to terminal, "remoteActive" to remoteActive))
     }
 
     @Test fun defaultsDoNotStartAServiceAndStaleSnapshotsCannotReplaceTasks() {
@@ -297,6 +297,44 @@ class BackgroundRuntimeTest {
         runtime.receiveConversation(intent)
         runtime.receiveConversation(intent)
         assertEquals("warm", m.events.single { it.method == "openConversation" }.arguments)
+    }
+
+    @Test fun remoteActiveAloneKeepsTheServiceRunningEvenWhenGenerationIsOff() {
+        val (runtime, m) = setup()
+        sync(m, 1, emptyList(), mapOf("androidEnabled" to false), null, remoteActive = true)
+        assertTrue(runtime.shouldRunService())
+        assertEquals(true, runtime.status()["remoteActive"])
+    }
+
+    @Test fun generationEnabledWithoutTasksDoesNotStartTheService() {
+        val (runtime, m) = setup()
+        sync(m, 1, emptyList(), mapOf("androidEnabled" to true), null, remoteActive = false)
+        assertFalse(runtime.shouldRunService())
+        assertEquals(false, runtime.status()["remoteActive"])
+    }
+
+    @Test fun staleSnapshotCannotTurnRemoteActiveOff() {
+        val (runtime, m) = setup()
+        sync(m, 2, emptyList(), emptyMap(), null, remoteActive = true)
+        assertEquals(true, runtime.status()["remoteActive"])
+        sync(m, 1, emptyList(), mapOf("androidEnabled" to true), null, remoteActive = false)
+        assertEquals(true, runtime.status()["remoteActive"])
+        assertTrue(runtime.shouldRunService())
+    }
+
+    @Test fun stoppingLocalTasksKeepsTheServiceUpWhileRemoteIsActive() {
+        val (runtime, m) = setup()
+        sync(m, 1, listOf("a"), mapOf("androidEnabled" to true), null, remoteActive = true)
+        runtime.stopTasks()
+        assertTrue(runtime.shouldRunService())
+    }
+
+    @Test fun stoppingLocalTasksBlocksRestartWhenRemoteIsInactive() {
+        val (runtime, m) = setup()
+        sync(m, 1, listOf("a"), mapOf("androidEnabled" to true), null, remoteActive = false)
+        assertTrue(runtime.shouldRunService())
+        runtime.stopTasks()
+        assertFalse(runtime.shouldRunService())
     }
 
     @Test fun workspaceWorkCompletesAfterDetachAndAllowsANewActivityToBind() {
