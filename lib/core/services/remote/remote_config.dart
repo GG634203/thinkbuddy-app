@@ -11,16 +11,17 @@ import '../auth/tokengine_auth_service.dart';
 /// produces `wss://https://…` URLs and is exactly the bug this constant's name
 /// is meant to prevent.
 ///
-/// There is no production deployment yet, so the default only works against a
-/// relay running on the developer machine: `10.0.2.2` is the Android emulator's
-/// alias for the host loopback. A physical phone needs the PC's LAN address:
+/// Defaults to the production device relay so GitHub-built artifacts work out of
+/// the box. For local development override it at build time — `10.0.2.2` is the
+/// Android emulator's alias for the host loopback, a physical phone needs the
+/// PC's LAN address:
 ///
 /// ```
 /// flutter run --dart-define=DEVICE_RELAY_BASE=http://192.168.1.20:8080
 /// ```
 const String deviceRelayBaseUrl = String.fromEnvironment(
   'DEVICE_RELAY_BASE',
-  defaultValue: 'http://10.0.2.2:8080',
+  defaultValue: 'https://thinkbuddy-relay.hanyoai.com',
 );
 
 /// Parsed [deviceRelayBaseUrl], tolerating a trailing slash.
