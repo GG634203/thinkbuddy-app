@@ -35015,6 +35015,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Loading…'**
   String get remoteFilesLoading;
+
+  /// Header/summary line of the collapsible process section inside an assistant bubble.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking process'**
+  String get remoteChatProcess;
+
+  /// Summary fragment counting deduplicated progress lines; {count} is the number of steps.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrieval ×{count}'**
+  String remoteChatProcessRetrieval(int count);
+
+  /// Summary fragment counting tool calls; {count} is the number of calls.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools ×{count}'**
+  String remoteChatProcessTools(int count);
+
+  /// Streaming header while the desktop model is reasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking…'**
+  String get remoteChatPhaseThinking;
+
+  /// Streaming header while the desktop is running a retrieval / progress step.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching knowledge base…'**
+  String get remoteChatPhaseRetrieving;
+
+  /// Streaming header while a desktop tool call is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Running a tool…'**
+  String get remoteChatPhaseTool;
+
+  /// Streaming header while answer text is being written.
+  ///
+  /// In en, this message translates to:
+  /// **'Answering…'**
+  String get remoteChatPhaseWriting;
+
+  /// Chip shown inside an assistant bubble when the turn was cancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get remoteChatCancelled;
+
+  /// Fallback text shown when a turn failed without an error message.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer couldn\'t finish this answer'**
+  String get remoteChatFailed;
+
+  /// Placeholder inside an assistant bubble that finished without text, process or files.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer returned no content'**
+  String get remoteChatEmptyReply;
+
+  /// Button that opens a downloaded generated file.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get remoteChatOpen;
+
+  /// Snackbar prefix when opening a downloaded file failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t open the file'**
+  String get remoteChatOpenFailed;
+
+  /// Shown on a generated-file card that has no addressable path.
+  ///
+  /// In en, this message translates to:
+  /// **'This file can\'t be downloaded here'**
+  String get remoteChatAttachmentNoDownload;
+
+  /// Friendly name of the web_search tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Web search'**
+  String get remoteChatToolSearchWeb;
+
+  /// Friendly name of the web_fetch tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Read webpage'**
+  String get remoteChatToolFetchWeb;
+
+  /// Friendly name of the exec / code execution tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Run code'**
+  String get remoteChatToolExec;
+
+  /// Friendly name of the workspace_present tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Save file'**
+  String get remoteChatToolSaveFile;
+
+  /// Friendly name of the read_skill tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Read skill'**
+  String get remoteChatToolReadSkill;
+
+  /// Friendly name of the workspace_list tool.
+  ///
+  /// In en, this message translates to:
+  /// **'List files'**
+  String get remoteChatToolListFiles;
+
+  /// Friendly name of the workspace_read tool.
+  ///
+  /// In en, this message translates to:
+  /// **'Read file'**
+  String get remoteChatToolReadFile;
 }
 
 class _AppLocalizationsDelegate

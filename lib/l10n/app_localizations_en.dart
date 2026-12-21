@@ -20085,4 +20085,69 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteFilesLoading => 'Loading…';
+
+  @override
+  String get remoteChatProcess => 'Thinking process';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return 'Retrieval ×$count';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return 'Tools ×$count';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => 'Thinking…';
+
+  @override
+  String get remoteChatPhaseRetrieving => 'Searching knowledge base…';
+
+  @override
+  String get remoteChatPhaseTool => 'Running a tool…';
+
+  @override
+  String get remoteChatPhaseWriting => 'Answering…';
+
+  @override
+  String get remoteChatCancelled => 'Cancelled';
+
+  @override
+  String get remoteChatFailed => 'The computer couldn\'t finish this answer';
+
+  @override
+  String get remoteChatEmptyReply => 'The computer returned no content';
+
+  @override
+  String get remoteChatOpen => 'Open';
+
+  @override
+  String get remoteChatOpenFailed => 'Can\'t open the file';
+
+  @override
+  String get remoteChatAttachmentNoDownload =>
+      'This file can\'t be downloaded here';
+
+  @override
+  String get remoteChatToolSearchWeb => 'Web search';
+
+  @override
+  String get remoteChatToolFetchWeb => 'Read webpage';
+
+  @override
+  String get remoteChatToolExec => 'Run code';
+
+  @override
+  String get remoteChatToolSaveFile => 'Save file';
+
+  @override
+  String get remoteChatToolReadSkill => 'Read skill';
+
+  @override
+  String get remoteChatToolListFiles => 'List files';
+
+  @override
+  String get remoteChatToolReadFile => 'Read file';
 }

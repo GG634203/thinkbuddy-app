@@ -12,11 +12,11 @@ import '../../../core/services/remote/remote_session_service.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_tactile.dart';
-import '../../../utils/app_directories.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
+import '../remote_file_download.dart';
 import 'remote_pairing_page.dart';
 
 /// Bytes of a text file kept in memory for preview (the contract's 64 KiB).
@@ -288,7 +288,7 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
       return null;
     }
     _tempDirs.add(dir);
-    final safe = _safeFileName(fileName);
+    final safe = remoteSafeFileName(fileName);
     final file = File('${dir.path}${Platform.pathSeparator}$safe');
     final sink = file.openWrite();
     try {
@@ -328,7 +328,10 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
       _savedName = null;
     });
     try {
-      final target = await _targetFile(fileName);
+      final target = await remoteDownloadTargetFile(
+        deviceId: widget.desktop.deviceId,
+        fileName: fileName,
+      );
       await client.download(
         remotePath,
         target,
@@ -360,28 +363,6 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
         _failure = RemoteFileTunnelFailure.network;
       });
     }
-  }
-
-  Future<File> _targetFile(String fileName) async {
-    final base = await AppDirectories.getAppDataDirectory();
-    final device = _safeSegment(widget.desktop.deviceId);
-    final dir = Directory(
-      '${base.path}${Platform.pathSeparator}remote_downloads'
-      '${Platform.pathSeparator}$device',
-    );
-    if (!await dir.exists()) await dir.create(recursive: true);
-    final safe = _safeFileName(fileName);
-    final sep = Platform.pathSeparator;
-    var candidate = File('${dir.path}$sep$safe');
-    if (!await candidate.exists()) return candidate;
-    final dot = safe.lastIndexOf('.');
-    final stem = dot > 0 ? safe.substring(0, dot) : safe;
-    final ext = dot > 0 ? safe.substring(dot) : '';
-    for (var i = 1; i < 1000; i++) {
-      candidate = File('${dir.path}$sep$stem ($i)$ext');
-      if (!await candidate.exists()) return candidate;
-    }
-    return File('${dir.path}$sep${DateTime.now().millisecondsSinceEpoch}_$safe');
   }
 
   @override
@@ -460,7 +441,7 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
           ),
           if (failure != null)
             _FilesBanner(
-              text: _messageFor(l10n, failure),
+              text: remoteFileFailureMessage(l10n, failure),
               tone: _FilesBannerTone.error,
               actionLabel: failure == RemoteFileTunnelFailure.pairingRevoked
                   ? l10n.remoteRepairAction
@@ -584,7 +565,7 @@ class _FileRow extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        _formatBytes(entry.size),
+                        formatRemoteBytes(entry.size),
                         style: TextStyle(
                           fontSize: 11,
                           color: cs.onSurfaceVariant,
@@ -636,8 +617,8 @@ class _DownloadBar extends StatelessWidget {
         children: [
           Text(
             total != null
-                ? '$label ${_formatBytes(received)} / ${_formatBytes(total)}'
-                : '$label ${_formatBytes(received)}',
+                ? '$label ${formatRemoteBytes(received)} / ${formatRemoteBytes(total)}'
+                : '$label ${formatRemoteBytes(received)}',
             style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 4),
@@ -786,24 +767,6 @@ class _RemotePreviewPage extends StatelessWidget {
   }
 }
 
-String _messageFor(AppLocalizations l10n, RemoteFileTunnelFailure kind) {
-  return switch (kind) {
-    RemoteFileTunnelFailure.invalidPath => l10n.remoteFilesErrorInvalidPath,
-    RemoteFileTunnelFailure.tooLarge => l10n.remoteFilesErrorTooLarge,
-    RemoteFileTunnelFailure.rangeNotSatisfiable =>
-      l10n.remoteFilesErrorMalformed,
-    RemoteFileTunnelFailure.unreachable => l10n.remoteFilesErrorUnreachable,
-    RemoteFileTunnelFailure.busy => l10n.remoteFilesErrorBusy,
-    RemoteFileTunnelFailure.desktopTimeout => l10n.remoteFilesErrorTimeout,
-    RemoteFileTunnelFailure.unauthorized => l10n.remoteFilesErrorUnauthorized,
-    RemoteFileTunnelFailure.pairingRevoked =>
-      l10n.remoteFilesErrorPairingRevoked,
-    RemoteFileTunnelFailure.network => l10n.remoteFilesErrorNetwork,
-    RemoteFileTunnelFailure.cancelled => l10n.remoteFilesErrorCancelled,
-    RemoteFileTunnelFailure.malformed => l10n.remoteFilesErrorMalformed,
-  };
-}
-
 /// Joins a listed directory and an entry name without assuming a separator:
 /// the real path a desktop reports may use `/` or `\` depending on the OS.
 String _join(String directory, String name) {
@@ -832,28 +795,3 @@ String? _parentOf(String path) {
   return parent;
 }
 
-String _safeSegment(String value) {
-  final cleaned = value.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-  return cleaned.isEmpty ? 'device' : cleaned;
-}
-
-String _safeFileName(String name) {
-  final cleaned = name
-      .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
-      .trim();
-  if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') return 'download';
-  return cleaned;
-}
-
-String _formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  const units = <String>['KB', 'MB', 'GB', 'TB'];
-  var value = bytes / 1024;
-  var unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  final digits = value >= 100 || value == value.roundToDouble() ? 0 : 1;
-  return '${value.toStringAsFixed(digits)} ${units[unit]}';
-}

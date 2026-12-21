@@ -19477,4 +19477,68 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteFilesLoading => '불러오는 중…';
+
+  @override
+  String get remoteChatProcess => '추론 과정';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return '검색 $count단계';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return '도구 $count회';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => '생각 중…';
+
+  @override
+  String get remoteChatPhaseRetrieving => '지식 베이스 검색 중…';
+
+  @override
+  String get remoteChatPhaseTool => '도구 실행 중…';
+
+  @override
+  String get remoteChatPhaseWriting => '답변 작성 중…';
+
+  @override
+  String get remoteChatCancelled => '취소됨';
+
+  @override
+  String get remoteChatFailed => '컴퓨터가 답변을 완료하지 못했습니다';
+
+  @override
+  String get remoteChatEmptyReply => '컴퓨터가 내용을 반환하지 않았습니다';
+
+  @override
+  String get remoteChatOpen => '열기';
+
+  @override
+  String get remoteChatOpenFailed => '파일을 열 수 없습니다';
+
+  @override
+  String get remoteChatAttachmentNoDownload => '이 파일은 여기서 다운로드할 수 없습니다';
+
+  @override
+  String get remoteChatToolSearchWeb => '웹 검색';
+
+  @override
+  String get remoteChatToolFetchWeb => '웹페이지 읽기';
+
+  @override
+  String get remoteChatToolExec => '코드 실행';
+
+  @override
+  String get remoteChatToolSaveFile => '파일 저장';
+
+  @override
+  String get remoteChatToolReadSkill => '스킬 읽기';
+
+  @override
+  String get remoteChatToolListFiles => '파일 목록 보기';
+
+  @override
+  String get remoteChatToolReadFile => '파일 읽기';
 }

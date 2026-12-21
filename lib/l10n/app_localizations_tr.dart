@@ -20197,4 +20197,68 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteFilesLoading => 'Yükleniyor…';
+
+  @override
+  String get remoteChatProcess => 'Düşünme süreci';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return 'Arama ×$count';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return 'Araçlar ×$count';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => 'Düşünüyor…';
+
+  @override
+  String get remoteChatPhaseRetrieving => 'Bilgi tabanı taranıyor…';
+
+  @override
+  String get remoteChatPhaseTool => 'Araç çalıştırılıyor…';
+
+  @override
+  String get remoteChatPhaseWriting => 'Yanıt yazılıyor…';
+
+  @override
+  String get remoteChatCancelled => 'İptal edildi';
+
+  @override
+  String get remoteChatFailed => 'Bilgisayar bu yanıtı tamamlayamadı';
+
+  @override
+  String get remoteChatEmptyReply => 'Bilgisayar içerik döndürmedi';
+
+  @override
+  String get remoteChatOpen => 'Aç';
+
+  @override
+  String get remoteChatOpenFailed => 'Dosya açılamıyor';
+
+  @override
+  String get remoteChatAttachmentNoDownload => 'Bu dosya burada indirilemiyor';
+
+  @override
+  String get remoteChatToolSearchWeb => 'Web araması';
+
+  @override
+  String get remoteChatToolFetchWeb => 'Web sayfası okuma';
+
+  @override
+  String get remoteChatToolExec => 'Kod çalıştır';
+
+  @override
+  String get remoteChatToolSaveFile => 'Dosyayı kaydet';
+
+  @override
+  String get remoteChatToolReadSkill => 'Beceri oku';
+
+  @override
+  String get remoteChatToolListFiles => 'Dosyaları listele';
+
+  @override
+  String get remoteChatToolReadFile => 'Dosya oku';
 }

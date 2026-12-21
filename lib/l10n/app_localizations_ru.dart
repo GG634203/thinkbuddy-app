@@ -20438,4 +20438,68 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteFilesLoading => 'Загрузка…';
+
+  @override
+  String get remoteChatProcess => 'Ход размышлений';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return 'Поиск ×$count';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return 'Инструменты ×$count';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => 'Размышляет…';
+
+  @override
+  String get remoteChatPhaseRetrieving => 'Поиск в базе знаний…';
+
+  @override
+  String get remoteChatPhaseTool => 'Выполнение инструмента…';
+
+  @override
+  String get remoteChatPhaseWriting => 'Формирование ответа…';
+
+  @override
+  String get remoteChatCancelled => 'Отменено';
+
+  @override
+  String get remoteChatFailed => 'Компьютеру не удалось завершить этот ответ';
+
+  @override
+  String get remoteChatEmptyReply => 'Компьютер не вернул содержимое';
+
+  @override
+  String get remoteChatOpen => 'Открыть';
+
+  @override
+  String get remoteChatOpenFailed => 'Не удаётся открыть файл';
+
+  @override
+  String get remoteChatAttachmentNoDownload => 'Этот файл нельзя скачать здесь';
+
+  @override
+  String get remoteChatToolSearchWeb => 'Веб-поиск';
+
+  @override
+  String get remoteChatToolFetchWeb => 'Чтение веб-страницы';
+
+  @override
+  String get remoteChatToolExec => 'Запуск кода';
+
+  @override
+  String get remoteChatToolSaveFile => 'Сохранение файла';
+
+  @override
+  String get remoteChatToolReadSkill => 'Чтение навыка';
+
+  @override
+  String get remoteChatToolListFiles => 'Просмотр списка файлов';
+
+  @override
+  String get remoteChatToolReadFile => 'Чтение файла';
 }

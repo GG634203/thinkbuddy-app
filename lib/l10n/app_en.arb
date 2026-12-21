@@ -26061,5 +26061,95 @@
   "remoteFilesLoading": "Loading…",
   "@remoteFilesLoading": {
     "description": "Placeholder while a remote directory listing is loading."
+  },
+  "remoteChatProcess": "Thinking process",
+  "@remoteChatProcess": {
+    "description": "Header/summary line of the collapsible process section inside an assistant bubble."
+  },
+  "remoteChatProcessRetrieval": "Retrieval ×{count}",
+  "@remoteChatProcessRetrieval": {
+    "description": "Summary fragment counting deduplicated progress lines; {count} is the number of steps.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteChatProcessTools": "Tools ×{count}",
+  "@remoteChatProcessTools": {
+    "description": "Summary fragment counting tool calls; {count} is the number of calls.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteChatPhaseThinking": "Thinking…",
+  "@remoteChatPhaseThinking": {
+    "description": "Streaming header while the desktop model is reasoning."
+  },
+  "remoteChatPhaseRetrieving": "Searching knowledge base…",
+  "@remoteChatPhaseRetrieving": {
+    "description": "Streaming header while the desktop is running a retrieval / progress step."
+  },
+  "remoteChatPhaseTool": "Running a tool…",
+  "@remoteChatPhaseTool": {
+    "description": "Streaming header while a desktop tool call is running."
+  },
+  "remoteChatPhaseWriting": "Answering…",
+  "@remoteChatPhaseWriting": {
+    "description": "Streaming header while answer text is being written."
+  },
+  "remoteChatCancelled": "Cancelled",
+  "@remoteChatCancelled": {
+    "description": "Chip shown inside an assistant bubble when the turn was cancelled."
+  },
+  "remoteChatFailed": "The computer couldn't finish this answer",
+  "@remoteChatFailed": {
+    "description": "Fallback text shown when a turn failed without an error message."
+  },
+  "remoteChatEmptyReply": "The computer returned no content",
+  "@remoteChatEmptyReply": {
+    "description": "Placeholder inside an assistant bubble that finished without text, process or files."
+  },
+  "remoteChatOpen": "Open",
+  "@remoteChatOpen": {
+    "description": "Button that opens a downloaded generated file."
+  },
+  "remoteChatOpenFailed": "Can't open the file",
+  "@remoteChatOpenFailed": {
+    "description": "Snackbar prefix when opening a downloaded file failed."
+  },
+  "remoteChatAttachmentNoDownload": "This file can't be downloaded here",
+  "@remoteChatAttachmentNoDownload": {
+    "description": "Shown on a generated-file card that has no addressable path."
+  },
+  "remoteChatToolSearchWeb": "Web search",
+  "@remoteChatToolSearchWeb": {
+    "description": "Friendly name of the web_search tool."
+  },
+  "remoteChatToolFetchWeb": "Read webpage",
+  "@remoteChatToolFetchWeb": {
+    "description": "Friendly name of the web_fetch tool."
+  },
+  "remoteChatToolExec": "Run code",
+  "@remoteChatToolExec": {
+    "description": "Friendly name of the exec / code execution tool."
+  },
+  "remoteChatToolSaveFile": "Save file",
+  "@remoteChatToolSaveFile": {
+    "description": "Friendly name of the workspace_present tool."
+  },
+  "remoteChatToolReadSkill": "Read skill",
+  "@remoteChatToolReadSkill": {
+    "description": "Friendly name of the read_skill tool."
+  },
+  "remoteChatToolListFiles": "List files",
+  "@remoteChatToolListFiles": {
+    "description": "Friendly name of the workspace_list tool."
+  },
+  "remoteChatToolReadFile": "Read file",
+  "@remoteChatToolReadFile": {
+    "description": "Friendly name of the workspace_read tool."
   }
 }

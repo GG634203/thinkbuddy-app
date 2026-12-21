@@ -18930,6 +18930,70 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteFilesLoading => '加载中…';
+
+  @override
+  String get remoteChatProcess => '思考过程';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return '检索 $count 步';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return '工具 $count 次';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => '正在思考…';
+
+  @override
+  String get remoteChatPhaseRetrieving => '正在检索知识库…';
+
+  @override
+  String get remoteChatPhaseTool => '正在调用工具…';
+
+  @override
+  String get remoteChatPhaseWriting => '正在回答…';
+
+  @override
+  String get remoteChatCancelled => '已取消';
+
+  @override
+  String get remoteChatFailed => '电脑未能完成回答';
+
+  @override
+  String get remoteChatEmptyReply => '电脑没有返回内容';
+
+  @override
+  String get remoteChatOpen => '打开';
+
+  @override
+  String get remoteChatOpenFailed => '无法打开文件';
+
+  @override
+  String get remoteChatAttachmentNoDownload => '该文件无法在此下载';
+
+  @override
+  String get remoteChatToolSearchWeb => '联网搜索';
+
+  @override
+  String get remoteChatToolFetchWeb => '网页读取';
+
+  @override
+  String get remoteChatToolExec => '运行代码';
+
+  @override
+  String get remoteChatToolSaveFile => '保存文件';
+
+  @override
+  String get remoteChatToolReadSkill => '读取技能';
+
+  @override
+  String get remoteChatToolListFiles => '查看文件列表';
+
+  @override
+  String get remoteChatToolReadFile => '读取文件';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -37735,6 +37799,70 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get remoteFilesLoading => '加载中…';
+
+  @override
+  String get remoteChatProcess => '思考过程';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return '检索 $count 步';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return '工具 $count 次';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => '正在思考…';
+
+  @override
+  String get remoteChatPhaseRetrieving => '正在检索知识库…';
+
+  @override
+  String get remoteChatPhaseTool => '正在调用工具…';
+
+  @override
+  String get remoteChatPhaseWriting => '正在回答…';
+
+  @override
+  String get remoteChatCancelled => '已取消';
+
+  @override
+  String get remoteChatFailed => '电脑未能完成回答';
+
+  @override
+  String get remoteChatEmptyReply => '电脑没有返回内容';
+
+  @override
+  String get remoteChatOpen => '打开';
+
+  @override
+  String get remoteChatOpenFailed => '无法打开文件';
+
+  @override
+  String get remoteChatAttachmentNoDownload => '该文件无法在此下载';
+
+  @override
+  String get remoteChatToolSearchWeb => '联网搜索';
+
+  @override
+  String get remoteChatToolFetchWeb => '网页读取';
+
+  @override
+  String get remoteChatToolExec => '运行代码';
+
+  @override
+  String get remoteChatToolSaveFile => '保存文件';
+
+  @override
+  String get remoteChatToolReadSkill => '读取技能';
+
+  @override
+  String get remoteChatToolListFiles => '查看文件列表';
+
+  @override
+  String get remoteChatToolReadFile => '读取文件';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -56608,4 +56736,68 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteFilesLoading => '載入中…';
+
+  @override
+  String get remoteChatProcess => '思考過程';
+
+  @override
+  String remoteChatProcessRetrieval(int count) {
+    return '檢索 $count 步';
+  }
+
+  @override
+  String remoteChatProcessTools(int count) {
+    return '工具 $count 次';
+  }
+
+  @override
+  String get remoteChatPhaseThinking => '正在思考…';
+
+  @override
+  String get remoteChatPhaseRetrieving => '正在檢索知識庫…';
+
+  @override
+  String get remoteChatPhaseTool => '正在呼叫工具…';
+
+  @override
+  String get remoteChatPhaseWriting => '正在回答…';
+
+  @override
+  String get remoteChatCancelled => '已取消';
+
+  @override
+  String get remoteChatFailed => '電腦未能完成回答';
+
+  @override
+  String get remoteChatEmptyReply => '電腦沒有傳回內容';
+
+  @override
+  String get remoteChatOpen => '開啟';
+
+  @override
+  String get remoteChatOpenFailed => '無法開啟檔案';
+
+  @override
+  String get remoteChatAttachmentNoDownload => '該檔案無法在此下載';
+
+  @override
+  String get remoteChatToolSearchWeb => '聯網搜尋';
+
+  @override
+  String get remoteChatToolFetchWeb => '網頁讀取';
+
+  @override
+  String get remoteChatToolExec => '執行程式碼';
+
+  @override
+  String get remoteChatToolSaveFile => '儲存檔案';
+
+  @override
+  String get remoteChatToolReadSkill => '讀取技能';
+
+  @override
+  String get remoteChatToolListFiles => '查看檔案列表';
+
+  @override
+  String get remoteChatToolReadFile => '讀取檔案';
 }

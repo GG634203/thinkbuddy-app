@@ -13,9 +13,12 @@ import 'relay_connection.dart';
 import 'relay_frames.dart';
 import 'relay_socket.dart';
 import 'relay_token_client.dart';
+import 'remote_chat_message.dart';
 import 'remote_devices_api.dart';
 import 'remote_ticket_store.dart';
 import 'turn_client.dart';
+
+export 'remote_chat_message.dart';
 
 /// Whether [next] should keep the Android foreground service alive (M4-a).
 ///
@@ -25,41 +28,6 @@ import 'turn_client.dart';
 /// ends the remote-active period.
 bool remoteActiveFor(RemoteConnState next) =>
     next != RemoteConnState.idle && next != RemoteConnState.blocked;
-
-/// One bubble on the chat page.
-///
-/// M1 keeps the transcript in memory only: the three Drift tables store the
-/// resume cursor, not the conversation. A process restart therefore resumes
-/// from `lastSeq + 1` and shows the tail of the answer, which is what the M1
-/// acceptance criterion asks for.
-class RemoteChatMessage {
-  const RemoteChatMessage({
-    required this.id,
-    required this.fromUser,
-    required this.text,
-    this.streaming = false,
-    this.isError = false,
-  });
-
-  final String id;
-  final bool fromUser;
-  final String text;
-
-  /// True while the answer is still arriving.
-  final bool streaming;
-
-  /// Rendered distinctly; protocol errors and `relay.error` land here.
-  final bool isError;
-
-  RemoteChatMessage copyWith({String? text, bool? streaming}) =>
-      RemoteChatMessage(
-        id: id,
-        fromUser: fromUser,
-        text: text ?? this.text,
-        streaming: streaming ?? this.streaming,
-        isError: isError,
-      );
-}
 
 /// The single object the remote UI talks to.
 ///
@@ -119,6 +87,14 @@ class RemoteSessionService extends ChangeNotifier {
   String? _pendingSubmissionId;
   List<PairedDesktop> _desktops = const <PairedDesktop>[];
   final List<RemoteChatMessage> _messages = <RemoteChatMessage>[];
+  /// Per-turn accumulation buffers, keyed by desktop `turn_id`.
+  ///
+  /// Kept beside [_messages] so appending a token is O(1) in a StringBuffer
+  /// instead of rebuilding an ever-longer `String` (a single turn can carry
+  /// thousands of `thinking` deltas). The immutable [RemoteChatMessage] is
+  /// rebuilt from these buffers for the UI. The M1 transcript itself stays in
+  /// memory only: Drift stores the resume cursor, not the conversation.
+  final Map<String, _TurnAccumulator> _turns = <String, _TurnAccumulator>{};
   String? _lastError;
   bool _desktopOnline = false;
   bool _turnInFlight = false;
@@ -391,6 +367,7 @@ class RemoteSessionService extends ChangeNotifier {
     }
     if (_activeDeviceId != deviceId) {
       _messages.clear();
+      _turns.clear();
       _turn = null;
       _turnInFlight = false;
       _pendingSubmissionId = null;
@@ -449,6 +426,7 @@ class RemoteSessionService extends ChangeNotifier {
     _turnInFlight = false;
     _pendingSubmissionId = null;
     _messages.clear();
+    _turns.clear();
     _lastError = null;
     _desktopOnline = false;
     _activeDeviceId = deviceId;
@@ -694,14 +672,17 @@ class RemoteSessionService extends ChangeNotifier {
     switch (frame) {
       case RemoteStreamEventFrame(:final event):
         final isReplay = event.seq != 0 && event.seq <= rendered;
-        if (event.hasContent && !isReplay) _appendAssistantText(event);
         // The first real event proves the desktop accepted the start_turn:
         // the outbox row is no longer needed for replay.
         if (event.turnId.isNotEmpty || event.seq >= 1) {
           _clearPendingSubmission();
         }
         if (event.isDone) {
-          _finishTurn(event.turnId);
+          // `done` is terminal and idempotent: even a replayed one only
+          // re-confirms the state the bubble is already in.
+          _finishTurn(event);
+        } else if (!isReplay) {
+          _applyStreamEvent(event);
         }
       case RemoteCommandAckFrame(:final commandId, :final accepted):
         if (accepted) {
@@ -734,24 +715,186 @@ class RemoteSessionService extends ChangeNotifier {
     _notify();
   }
 
-  void _appendAssistantText(RemoteStreamEvent event) {
-    final id = 'a:${event.turnId}';
-    final index = _messages.indexWhere((message) => message.id == id);
-    if (index < 0) {
-      _messages.add(
-        RemoteChatMessage(
-          id: id,
-          fromUser: false,
-          text: event.content,
-          streaming: true,
-        ),
-      );
-      return;
+  /// Routes one non-`done` `stream_event` into the turn's structured bubble.
+  ///
+  /// Only `content` grows the answer text. Everything else is kept apart:
+  /// `thinking` and `progress` go to the foldable process, `tool_call` /
+  /// `tool_result` pair up into tool rows (and the result's `workspace_items`
+  /// / `artifacts` become downloadable attachments), `error` decides between
+  /// "cancelled" and "failed". `session`, `session_meta`, `stage_start`,
+  /// `stage_end`, `sources` and `result` never touch the bubble: `result`
+  /// repeats the whole answer and would double it.
+  void _applyStreamEvent(RemoteStreamEvent event) {
+    switch (event.type) {
+      case 'content':
+        if (event.content.isEmpty) return;
+        final turn = _turnState(event.turnId);
+        turn.text.write(event.content);
+        turn.phase = RemoteTurnPhase.writing;
+        _renderTurn(turn);
+      case 'thinking':
+        if (event.content.isEmpty) return;
+        final turn = _turnState(event.turnId);
+        turn.thinking.write(event.content);
+        turn.phase = RemoteTurnPhase.thinking;
+        _renderTurn(turn);
+      case 'progress':
+        final line = event.content.trim();
+        if (line.isEmpty) return;
+        final turn = _turnState(event.turnId);
+        // Deduplicate on content: the desktop sends e.g. `Query: …` twice in
+        // a row, and identical stage lines would just be noise in the fold.
+        if (_isLowLevelProgress(line)) {
+          turn.phase = _progressPhase(event, line);
+          return;
+        }
+        if (turn.progressSeen.add(line)) turn.progress.add(line);
+        turn.phase = _progressPhase(event, line);
+        _renderTurn(turn);
+      case 'tool_call':
+        final name = event.content.trim().isNotEmpty
+            ? event.content.trim()
+            : (_eventString(event, 'tool_name') ?? '');
+        if (name.isEmpty) return;
+        final turn = _turnState(event.turnId);
+        final id = _eventString(event, 'call_id') ??
+            _eventString(event, 'tool_call_id') ??
+            '$name#${turn.tools.length}';
+        turn.tools.add(
+          RemoteToolCall(
+            id: id,
+            name: name,
+            summary: remoteToolSummary(event.metadata),
+          ),
+        );
+        turn.phase = RemoteTurnPhase.tool;
+        _renderTurn(turn);
+      case 'tool_result':
+        final turn = _turnState(event.turnId);
+        final attachments = remoteAttachmentsFromToolResult(event.metadata);
+        if (attachments.isNotEmpty) {
+          turn.attachments = mergeRemoteAttachments(
+            turn.attachments,
+            attachments,
+          );
+        }
+        final callId = _eventString(event, 'call_id');
+        final toolCallId = _eventString(event, 'tool_call_id');
+        final resultName =
+            _eventString(event, 'tool_name') ?? _eventString(event, 'tool');
+        var index = -1;
+        if (callId != null) {
+          index = turn.tools.indexWhere((tool) => tool.id == callId);
+        }
+        if (index < 0 && toolCallId != null) {
+          index = turn.tools.indexWhere((tool) => tool.id == toolCallId);
+        }
+        if (index < 0 && resultName != null) {
+          index = turn.tools.lastIndexWhere(
+            (tool) => !tool.done && tool.name == resultName,
+          );
+        }
+        if (index < 0) index = turn.tools.lastIndexWhere((tool) => !tool.done);
+        final resultSummary = shortenRemoteText(event.content.split('\n').first);
+        if (index >= 0) {
+          turn.tools[index] = turn.tools[index].copyWith(
+            done: true,
+            resultSummary: resultSummary,
+          );
+        } else if (resultName != null) {
+          // Resumed mid-turn: the call frame is behind us, still show the row.
+          turn.tools.add(
+            RemoteToolCall(
+              id: callId ?? toolCallId ?? '$resultName#${turn.tools.length}',
+              name: resultName,
+              summary: '',
+              done: true,
+              resultSummary: resultSummary,
+            ),
+          );
+        }
+        turn.phase = RemoteTurnPhase.tool;
+        _renderTurn(turn);
+      case 'error':
+        final turn = _turnState(event.turnId);
+        final status = _eventString(event, 'status') ?? '';
+        final content = event.content.trim();
+        if (status == 'cancelled' || content == 'Turn cancelled') {
+          turn.status = RemoteTurnStatus.cancelled;
+          turn.errorText = '';
+        } else {
+          turn.status = RemoteTurnStatus.failed;
+          final code = _eventString(event, 'error_code') ?? '';
+          turn.errorText = content.isNotEmpty
+              ? content
+              : (code.isNotEmpty ? code : '');
+        }
+        // A terminal error stops the spinner even before `done` lands.
+        _renderTurn(turn, streaming: false);
+      default:
+        // session / session_meta / stage_start / stage_end / sources / result
+        // and any unknown future event: metadata only, never bubble content.
+        break;
     }
-    _messages[index] = _messages[index].copyWith(
-      text: _messages[index].text + event.content,
-      streaming: true,
+  }
+
+  /// Background plumbing lines (`HTTP Request: POST https://…`) that would
+  /// only add noise to the folded process list.
+  static bool _isLowLevelProgress(String line) {
+    final lower = line.toLowerCase();
+    return lower.startsWith('http request:') ||
+        lower.startsWith('http response:');
+  }
+
+  static RemoteTurnPhase _progressPhase(RemoteStreamEvent event, String line) {
+    final callKind = _eventString(event, 'call_kind')?.toLowerCase() ?? '';
+    final lower = line.toLowerCase();
+    if (callKind.contains('tool')) return RemoteTurnPhase.tool;
+    if (callKind.contains('rag') ||
+        callKind.contains('retriev') ||
+        callKind.contains('search') ||
+        lower.startsWith('query:') ||
+        lower.contains('retriev') ||
+        lower.contains('knowledge base') ||
+        lower.contains('searching kb')) {
+      return RemoteTurnPhase.retrieving;
+    }
+    return RemoteTurnPhase.thinking;
+  }
+
+  static String? _eventString(RemoteStreamEvent event, String key) {
+    final value = event.metadata[key];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+    return null;
+  }
+
+  _TurnAccumulator _turnState(String turnId) =>
+      _turns.putIfAbsent(turnId, () => _TurnAccumulator(turnId));
+
+  /// Publishes [turn]'s current buffers as the immutable bubble `a:<turnId>`.
+  void _renderTurn(_TurnAccumulator turn, {bool streaming = true}) {
+    final id = 'a:${turn.turnId}';
+    final message = RemoteChatMessage(
+      id: id,
+      fromUser: false,
+      text: turn.text.toString(),
+      thinking: turn.thinking.toString(),
+      progress: List<String>.unmodifiable(turn.progress),
+      tools: List<RemoteToolCall>.unmodifiable(turn.tools),
+      attachments: List<RemoteChatAttachment>.unmodifiable(turn.attachments),
+      streaming: streaming,
+      status: streaming && turn.status == RemoteTurnStatus.streaming
+          ? RemoteTurnStatus.streaming
+          : turn.status,
+      errorText: turn.errorText,
+      phase: turn.phase,
     );
+    final index = _messages.indexWhere((existing) => existing.id == id);
+    if (index < 0) {
+      _messages.add(message);
+    } else {
+      _messages[index] = message;
+    }
   }
 
   void _clearPendingSubmission() {
@@ -761,12 +904,44 @@ class RemoteSessionService extends ChangeNotifier {
     unawaited(_repository.deleteCommand(pending));
   }
 
-  void _finishTurn(String turnId) {
+  /// Settles the turn on the `done` frame.
+  ///
+  /// `metadata.status` decides the terminal state: `cancelled` / `failed` are
+  /// kept as such, anything else (including a missing field) means completed.
+  /// A turn that already recorded a failure or a cancel on its `error` frame
+  /// keeps that state if `done` is vaguer than it was.
+  void _finishTurn(RemoteStreamEvent event) {
+    final turnId = event.turnId;
+    final doneStatus = _eventString(event, 'status') ?? '';
+    final reported = switch (doneStatus) {
+      'cancelled' => RemoteTurnStatus.cancelled,
+      'failed' => RemoteTurnStatus.failed,
+      _ => RemoteTurnStatus.completed,
+    };
     if (turnId.isNotEmpty) {
-      final id = 'a:$turnId';
-      final index = _messages.indexWhere((message) => message.id == id);
-      if (index >= 0) {
-        _messages[index] = _messages[index].copyWith(streaming: false);
+      final existing = _turns[turnId];
+      if (existing != null) {
+        if (reported != RemoteTurnStatus.completed) {
+          existing.status = reported;
+        } else if (existing.status != RemoteTurnStatus.failed &&
+            existing.status != RemoteTurnStatus.cancelled) {
+          existing.status = RemoteTurnStatus.completed;
+        }
+        if (existing.status == RemoteTurnStatus.failed &&
+            existing.errorText.isEmpty) {
+          final code = _eventString(event, 'error_code') ?? '';
+          existing.errorText = code;
+        }
+        _renderTurn(existing, streaming: false);
+      } else if (reported != RemoteTurnStatus.completed) {
+        // The turn ended before producing any bubble (e.g. cancelled while
+        // still queued): still show why, instead of nothing at all.
+        final turn = _turnState(turnId);
+        turn.status = reported;
+        if (reported == RemoteTurnStatus.failed) {
+          turn.errorText = _eventString(event, 'error_code') ?? '';
+        }
+        _renderTurn(turn, streaming: false);
       }
       unawaited(_repository.deleteCursor(turnId));
     }
@@ -825,6 +1000,22 @@ class RemoteSessionService extends ChangeNotifier {
   /// keeps until [leaveFileBrowsing]. File logic itself stays out of
   /// [RemoteTurnClient]: this is lifecycle and nothing else.
   Future<RemoteFileTunnelClient?> enterFileBrowsing({String? deviceId}) async {
+    final client = await createFileClient(deviceId: deviceId);
+    if (client == null) return null;
+    _releaseFileClient();
+    _fileClient = client;
+    _notify();
+    return client;
+  }
+
+  /// Builds a ready-to-use tunnel client for [deviceId] (default: the active
+  /// desktop) after refreshing its phone ticket.
+  ///
+  /// Unlike [enterFileBrowsing] this does not take ownership of [_fileClient]:
+  /// the chat page's attachment downloads get their own short-lived client, so
+  /// they can neither cancel nor be cancelled by the files page's
+  /// open/leave lifecycle. The caller disposes it when the download ends.
+  Future<RemoteFileTunnelClient?> createFileClient({String? deviceId}) async {
     final target = deviceId ?? _activeDeviceId;
     if (target == null) return null;
     final phoneId = await _ticketStore.phoneDeviceId();
@@ -841,16 +1032,12 @@ class RemoteSessionService extends ChangeNotifier {
       await _ticketStore.save(ticket);
     }
     if (_disposed) return null;
-    _releaseFileClient();
-    final client = RemoteFileTunnelClient(
+    return RemoteFileTunnelClient(
       tokens: _tokenClient,
       store: _ticketStore,
       deviceId: target,
       platformToken: _platformToken,
     );
-    _fileClient = client;
-    _notify();
-    return client;
   }
 
   /// Called when the files page closes: cancels in-flight requests.
@@ -909,6 +1096,26 @@ class RemoteSessionService extends ChangeNotifier {
     _connection.dispose();
     super.dispose();
   }
+}
+
+/// Mutable scratch state for one assistant turn while its events stream in.
+///
+/// String deltas are appended to [StringBuffer]s (O(1) amortised) and only
+/// snapshotted into an immutable [RemoteChatMessage] when the bubble is
+/// rendered — a single turn can carry several thousand `thinking` chunks.
+class _TurnAccumulator {
+  _TurnAccumulator(this.turnId);
+
+  final String turnId;
+  final StringBuffer text = StringBuffer();
+  final StringBuffer thinking = StringBuffer();
+  final List<String> progress = <String>[];
+  final Set<String> progressSeen = <String>{};
+  final List<RemoteToolCall> tools = <RemoteToolCall>[];
+  List<RemoteChatAttachment> attachments = <RemoteChatAttachment>[];
+  RemoteTurnStatus status = RemoteTurnStatus.streaming;
+  RemoteTurnPhase phase = RemoteTurnPhase.thinking;
+  String errorText = '';
 }
 
 /// Pairing failure with a message that is safe to show to a user.
