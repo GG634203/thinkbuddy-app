@@ -68,6 +68,24 @@ Future<RelaySocket> connectIoRelaySocket(
   return IoRelaySocket(socket);
 }
 
+/// Close code reported to [RelayConnection] when the platform socket errors.
+///
+/// `dart:io`'s `_WebSocketImpl` reacts to a transport error (connection reset,
+/// broken pipe, network handover, …) by calling `_close(protocolError)` and
+/// then exposing `closeCode == 1002` — see `lib/_http/websocket_impl.dart`, the
+/// `onError` branch. That is indistinguishable from a close frame the peer
+/// actually sent with code 1002, and `RelayClosePolicy` treats 1002 as "stop"
+/// (a protocol violation is not worth retrying). The effect: one network blip
+/// leaves the session in `idle`, showing "desktop offline" with no retry.
+///
+/// A transport error is an abnormal closure (1006), which the policy retries
+/// with backoff. A [FormatException] from the frame decoder is a genuine
+/// protocol error, so it keeps whatever code the platform reported (1007).
+int? socketErrorCloseCode(Object error, {int? platformCloseCode}) {
+  if (error is FormatException) return platformCloseCode;
+  return 1006;
+}
+
 /// [RelaySocket] over a `dart:io` [WebSocket].
 class IoRelaySocket implements RelaySocket {
   IoRelaySocket(this._socket) {
@@ -84,6 +102,7 @@ class IoRelaySocket implements RelaySocket {
   final StreamController<String> _messages =
       StreamController<String>.broadcast();
   final Completer<RelaySocketClose> _closed = Completer<RelaySocketClose>();
+  int? _errorCloseCode;
 
   @override
   Stream<String> get messages => _messages.stream;
@@ -126,6 +145,10 @@ class IoRelaySocket implements RelaySocket {
   }
 
   void _handleError(Object error, StackTrace stackTrace) {
+    _errorCloseCode = socketErrorCloseCode(
+      error,
+      platformCloseCode: _socket.closeCode,
+    );
     _complete();
   }
 
@@ -136,7 +159,10 @@ class IoRelaySocket implements RelaySocket {
   void _complete() {
     if (!_closed.isCompleted) {
       _closed.complete(
-        RelaySocketClose(code: _socket.closeCode, reason: _socket.closeReason),
+        RelaySocketClose(
+          code: _errorCloseCode ?? _socket.closeCode,
+          reason: _socket.closeReason,
+        ),
       );
     }
     unawaited(_subscription.cancel());

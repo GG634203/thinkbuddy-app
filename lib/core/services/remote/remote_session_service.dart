@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../database/remote_repository.dart';
 import '../../models/relay_ticket.dart';
+import '../logging/flutter_logger.dart';
 import '../mobile_background.dart';
 import 'file_tunnel_client.dart';
 import 'relay_connection.dart';
@@ -873,6 +874,12 @@ class RemoteSessionService extends ChangeNotifier {
 
   void _log(String message) {
     if (kDebugMode) debugPrint('[remote] $message');
+    // Release APKs cannot be observed from adb: mirror the connection layer's
+    // state transitions (close code/action, retry delay, presence) into the
+    // in-app Flutter log so "settings → Flutter log" shows what happened.
+    // FlutterLogger is a no-op unless the user enabled logging and redacts
+    // sensitive text before writing.
+    FlutterLogger.log(message, tag: 'ThinkBuddyRemote');
   }
 
   void _notify() {
