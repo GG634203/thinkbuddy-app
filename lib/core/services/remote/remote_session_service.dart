@@ -770,31 +770,40 @@ class RemoteSessionService extends ChangeNotifier {
         turn.phase = RemoteTurnPhase.tool;
         _renderTurn(turn);
       case 'tool_result':
-        final turn = _turnState(event.turnId);
         final attachments = remoteAttachmentsFromToolResult(event.metadata);
+        final callId = _eventString(event, 'call_id');
+        final toolCallId = _eventString(event, 'tool_call_id');
+        final resultName =
+            _eventString(event, 'tool_name') ?? _eventString(event, 'tool');
+        final known = _turns[event.turnId];
+        var index = -1;
+        if (known != null) {
+          if (callId != null) {
+            index = known.tools.indexWhere((tool) => tool.id == callId);
+          }
+          if (index < 0 && toolCallId != null) {
+            index = known.tools.indexWhere((tool) => tool.id == toolCallId);
+          }
+          if (index < 0 && resultName != null) {
+            index = known.tools.lastIndexWhere(
+              (tool) => !tool.done && tool.name == resultName,
+            );
+          }
+          if (index < 0) {
+            index = known.tools.lastIndexWhere((tool) => !tool.done);
+          }
+        }
+        // An orphan `tool_result` — no matching call, no tool name to fall
+        // back to, and no generated file — carries nothing for the bubble:
+        // skip it instead of materialising or re-rendering an empty one.
+        if (index < 0 && resultName == null && attachments.isEmpty) return;
+        final turn = known ?? _turnState(event.turnId);
         if (attachments.isNotEmpty) {
           turn.attachments = mergeRemoteAttachments(
             turn.attachments,
             attachments,
           );
         }
-        final callId = _eventString(event, 'call_id');
-        final toolCallId = _eventString(event, 'tool_call_id');
-        final resultName =
-            _eventString(event, 'tool_name') ?? _eventString(event, 'tool');
-        var index = -1;
-        if (callId != null) {
-          index = turn.tools.indexWhere((tool) => tool.id == callId);
-        }
-        if (index < 0 && toolCallId != null) {
-          index = turn.tools.indexWhere((tool) => tool.id == toolCallId);
-        }
-        if (index < 0 && resultName != null) {
-          index = turn.tools.lastIndexWhere(
-            (tool) => !tool.done && tool.name == resultName,
-          );
-        }
-        if (index < 0) index = turn.tools.lastIndexWhere((tool) => !tool.done);
         final resultSummary = shortenRemoteText(event.content.split('\n').first);
         if (index >= 0) {
           turn.tools[index] = turn.tools[index].copyWith(
@@ -882,7 +891,10 @@ class RemoteSessionService extends ChangeNotifier {
       progress: List<String>.unmodifiable(turn.progress),
       tools: List<RemoteToolCall>.unmodifiable(turn.tools),
       attachments: List<RemoteChatAttachment>.unmodifiable(turn.attachments),
-      streaming: streaming,
+      // Only a turn that is still running may render as streaming: once an
+      // `error` frame has settled it to cancelled/failed, a late `progress`
+      // or `content` must not revive the spinner or change the status.
+      streaming: streaming && turn.status == RemoteTurnStatus.streaming,
       status: streaming && turn.status == RemoteTurnStatus.streaming
           ? RemoteTurnStatus.streaming
           : turn.status,

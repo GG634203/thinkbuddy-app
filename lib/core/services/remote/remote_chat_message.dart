@@ -114,12 +114,14 @@ class RemoteChatAttachment {
   /// Desktop item URL (`/files/workspace-items/…`); used for dedupe only.
   final String url;
 
-  /// A file is downloadable only when the virtual workspace path can be built.
-  bool get downloadable =>
-      workspaceId.isNotEmpty && relativePath.isNotEmpty;
+  /// A file is downloadable only when the virtual workspace path can be built:
+  /// a `workspace_id` plus a `relative_path` that still has a segment left
+  /// after leading slashes are stripped (e.g. `'////'` yields no path).
+  bool get downloadable => virtualPath != null;
 
   /// Unencoded `X-Relay-Path`; null when [downloadable] is false.
-  String? get virtualPath => remoteWorkspaceVirtualPath(workspaceId, relativePath);
+  String? get virtualPath =>
+      remoteWorkspaceVirtualPath(workspaceId, relativePath);
 
   /// Stable identity across rebuilds, for download-state bookkeeping.
   String get key {
@@ -145,10 +147,15 @@ class RemoteChatAttachment {
       return true;
     }
     if (url.isNotEmpty && url == other.url) return true;
+    // Filename + size is only a fallback for entries that lack a path (a
+    // legacy artifact without `relative_path`): two files with different
+    // relative paths are different files even when name and size collide.
     if (filename.isNotEmpty &&
         filename == other.filename &&
         sizeBytes == other.sizeBytes &&
-        (sizeBytes > 0 || (relativePath.isEmpty && other.relativePath.isEmpty))) {
+        (relativePath.isEmpty || other.relativePath.isEmpty) &&
+        (sizeBytes > 0 ||
+            (relativePath.isEmpty && other.relativePath.isEmpty))) {
       return true;
     }
     return false;

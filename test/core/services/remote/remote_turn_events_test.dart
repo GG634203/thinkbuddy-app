@@ -710,4 +710,199 @@ void main() {
     expect(items[1].downloadable, isFalse);
     expect(mergeRemoteAttachments(items, items), hasLength(2));
   });
+
+  test('relative_path made only of slashes is not downloadable', () {
+    final items = remoteAttachmentsFromToolResult(const {
+      'tool_metadata': {
+        'workspace_items': [
+          {
+            'workspace_id': _wsId,
+            'relative_path': '////',
+            'filename': '空白路径.docx',
+            'size_bytes': 12,
+          },
+        ],
+      },
+    });
+    expect(items, hasLength(1));
+    final broken = items.single;
+    expect(broken.workspaceId, _wsId);
+    expect(broken.relativePath, '////');
+    expect(broken.virtualPath, isNull);
+    expect(broken.downloadable, isFalse);
+  });
+
+  test('progress and content arriving after a cancelled error keep the turn '
+      'settled: streaming stays false and status stays cancelled', () async {
+    final service = await readyService();
+    addTearDown(service.dispose);
+
+    socket.emit(
+      _frame(seq: 1, turnId: 't_late', type: 'content', content: '前文'),
+    );
+    socket.emit(
+      _frame(
+        seq: 2,
+        turnId: 't_late',
+        type: 'error',
+        content: 'Turn cancelled',
+        metadata: const {
+          'turn_terminal': true,
+          'status': 'cancelled',
+          'error_code': '',
+          'retryable': false,
+        },
+      ),
+    );
+    await settle();
+
+    final settled = service.messages.single;
+    expect(settled.id, 'a:t_late');
+    expect(settled.streaming, isFalse);
+    expect(settled.status, RemoteTurnStatus.cancelled);
+
+    // Late frames of the same turn still route into the bubble (the desktop
+    // may flush its buffer after the abort), but must not reopen it.
+    socket.emit(
+      _frame(seq: 3, turnId: 't_late', type: 'progress', content: '迟到的进度'),
+    );
+    socket.emit(
+      _frame(seq: 4, turnId: 't_late', type: 'content', content: '迟到正文'),
+    );
+    await settle();
+
+    final late = service.messages.single;
+    expect(late.streaming, isFalse);
+    expect(late.status, RemoteTurnStatus.cancelled);
+    expect(late.progress, contains('迟到的进度'));
+    expect(late.text, startsWith('前文'));
+  });
+
+  test('same-name, same-size files in different folders of one turn are '
+      'both kept', () async {
+    final service = await readyService();
+    addTearDown(service.dispose);
+
+    const name = '报告.docx';
+    const relA = 'outputs/chat/run_a/报告.docx';
+    const relB = 'outputs/chat/run_b/报告.docx';
+
+    Map<String, Object?> resultFrame(String callId, String rel, String url) =>
+        <String, Object?>{
+          'call_id': callId,
+          'tool_name': 'exec',
+          'tool_call_id': callId,
+          'tool_metadata': {
+            'workspace_items': [
+              {
+                'workspace_id': _wsId,
+                'relative_path': rel,
+                'filename': name,
+                'size_bytes': 2048,
+                'url': url,
+              },
+            ],
+          },
+        };
+
+    socket.emit(
+      _frame(
+        seq: 1,
+        turnId: 't_dup',
+        type: 'tool_call',
+        content: 'exec',
+        metadata: const {'call_id': 'call_a', 'tool_name': 'exec'},
+      ),
+    );
+    socket.emit(
+      _frame(
+        seq: 2,
+        turnId: 't_dup',
+        type: 'tool_result',
+        content: 'OK',
+        metadata: resultFrame('call_a', relA, 'u_a'),
+      ),
+    );
+    socket.emit(
+      _frame(
+        seq: 3,
+        turnId: 't_dup',
+        type: 'tool_call',
+        content: 'exec',
+        metadata: const {'call_id': 'call_b', 'tool_name': 'exec'},
+      ),
+    );
+    socket.emit(
+      _frame(
+        seq: 4,
+        turnId: 't_dup',
+        type: 'tool_result',
+        content: 'OK',
+        metadata: resultFrame('call_b', relB, 'u_b'),
+      ),
+    );
+    await settle();
+
+    final assistant = service.messages.single;
+    expect(assistant.attachments, hasLength(2));
+    expect(
+      assistant.attachments.map((attachment) => attachment.relativePath),
+      const [relA, relB],
+    );
+    expect(
+      assistant.attachments.map((attachment) => attachment.filename),
+      const [name, name],
+    );
+    expect(
+      assistant.attachments.every((attachment) => attachment.downloadable),
+      isTrue,
+    );
+  });
+
+  test('orphan tool_result without a tool name or generated files creates '
+      'no bubble', () async {
+    final service = await readyService();
+    addTearDown(service.dispose);
+
+    // No prior tool_call, no `tool_name`, no `workspace_items`/`artifacts`.
+    socket.emit(
+      _frame(
+        seq: 1,
+        turnId: 't_orphan',
+        type: 'tool_result',
+        content: 'OK',
+        metadata: const {'call_id': 'never-seen'},
+      ),
+    );
+    await settle();
+    expect(service.messages, isEmpty);
+
+    // A later real event still opens the bubble, clean of any ghost tool row.
+    socket.emit(
+      _frame(seq: 2, turnId: 't_orphan', type: 'content', content: '正常正文'),
+    );
+    await settle();
+    expect(service.messages, hasLength(1));
+    final assistant = service.messages.single;
+    expect(assistant.id, 'a:t_orphan');
+    expect(assistant.text, '正常正文');
+    expect(assistant.tools, isEmpty);
+    expect(assistant.attachments, isEmpty);
+
+    // A second orphan while the bubble exists must not add a tool row or a
+    // new bubble either.
+    socket.emit(
+      _frame(
+        seq: 3,
+        turnId: 't_orphan',
+        type: 'tool_result',
+        content: 'still nothing',
+        metadata: const {'call_id': 'also-unknown'},
+      ),
+    );
+    await settle();
+    expect(service.messages, hasLength(1));
+    expect(service.messages.single.tools, isEmpty);
+    expect(service.messages.single.text, '正常正文');
+  });
 }
