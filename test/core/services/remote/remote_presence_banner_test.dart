@@ -156,6 +156,80 @@ void main() {
     },
   );
 
+  test('hello never notifies ready with the desktop reported offline', () async {
+    final service = buildService();
+    addTearDown(service.dispose);
+    final observed = <(RemoteConnState, bool)>[];
+    service.addListener(() {
+      observed.add((service.state, service.desktopOnline));
+    });
+    await service.connect('m_desktop');
+    await settle();
+    sockets.single.emit(_hello());
+    await settle();
+
+    expect(service.state, RemoteConnState.ready);
+    expect(service.desktopOnline, isTrue);
+    // Regression: `_setState(ready)` used to notify before `_onReady()` ran,
+    // so the header rendered "电脑离线" on every first entry.
+    expect(
+      observed.where(
+        (entry) => entry.$1 == RemoteConnState.ready && !entry.$2,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('a stale presence timestamp cannot overwrite a newer state', () async {
+    final service = buildService();
+    addTearDown(service.dispose);
+    await service.connect('m_desktop');
+    await settle();
+    final socket = sockets.single;
+    socket.emit(_hello());
+    await settle();
+    socket.emit(_presence(online: true, ts: 1700000100));
+    await settle();
+    expect(service.state, RemoteConnState.ready);
+    expect(service.desktopOnline, isTrue);
+
+    // Late `online:false` produced earlier: ignored by the `ts` watermark.
+    socket.emit(_presence(online: false, ts: 1700000050));
+    await settle();
+    expect(service.state, RemoteConnState.ready);
+    expect(service.desktopOnline, isTrue);
+    expect(socket.closeCalls, 0);
+
+    // Newer offline fact: applied and moves the connection to draining.
+    socket.emit(_presence(online: false, ts: 1700000200));
+    await settle();
+    expect(service.state, RemoteConnState.draining);
+    expect(service.desktopOnline, isFalse);
+
+    // A late `online:true` from before the offline frame must not revive it.
+    socket.emit(_presence(online: true, ts: 1700000150));
+    await settle();
+    expect(service.state, RemoteConnState.draining);
+    expect(service.desktopOnline, isFalse);
+    expect(socket.closeCalls, 0);
+  });
+
+  test('a presence frame with the same second still applies', () async {
+    final service = buildService();
+    addTearDown(service.dispose);
+    await service.connect('m_desktop');
+    await settle();
+    final socket = sockets.single;
+    socket.emit(_hello());
+    await settle();
+    socket.emit(_presence(online: true, ts: 1700000300));
+    await settle();
+    socket.emit(_presence(online: false, ts: 1700000300));
+    await settle();
+    expect(service.state, RemoteConnState.draining);
+    expect(service.desktopOnline, isFalse);
+  });
+
   group('remoteChatBannerText', () {
     final l10n = AppLocalizationsEn();
 

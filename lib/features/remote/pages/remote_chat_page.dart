@@ -67,6 +67,12 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     super.initState();
     final controller = context.read<RemoteController>();
     _controller = controller;
+    // A chat page opened straight from the ongoing notification never visits
+    // the devices page, so `start()` has not run yet: without mirroring the
+    // session here the page would render its first frame ("电脑离线" while
+    // idle) and never rebuild when the socket connects. `start()` is
+    // idempotent, so calling it on every entry is safe.
+    controller.start();
     // Dial on entry: the devices page has no socket of its own.
     unawaited(controller.open(widget.desktop));
   }

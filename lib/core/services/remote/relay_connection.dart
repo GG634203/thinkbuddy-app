@@ -214,6 +214,11 @@ class RelayConnection {
   bool _pairingRevoked = false;
   bool _disposed = false;
 
+  /// Epoch seconds of the newest `relay.presence` applied to the current
+  /// socket. The relay's javadoc defines `ts` as the client-side ordering key
+  /// so a late/duplicate frame can never overwrite a newer online state.
+  int _lastPresenceTs = 0;
+
   RemoteConnState get state => _state;
 
   Stream<RemoteConnState> get states => _states.stream;
@@ -320,6 +325,7 @@ class RelayConnection {
     _openAttempt++;
     _opening = false;
     _openingDeviceId = null;
+    _lastPresenceTs = 0;
     await _teardownSocket(code: code);
     if (!_disposed) _setState(RemoteConnState.idle);
   }
@@ -363,6 +369,7 @@ class RelayConnection {
     await _teardownSocket(code: 1000);
 
     _setState(RemoteConnState.resolvingTicket);
+    _lastPresenceTs = 0;
     RelayTarget target;
     try {
       target = await _resolveTarget(deviceId);
@@ -451,6 +458,16 @@ class RelayConnection {
         _setState(RemoteConnState.ready);
         if (!_hellos.isClosed) _hellos.add(control);
       case RelayPresenceFrame():
+        // `ts == 0` is accepted (older relays / fixtures): it still flips the
+        // state but never advances the ordering watermark.
+        if (control.ts > 0 && control.ts < _lastPresenceTs) {
+          log?.call(
+            'relay: dropping stale presence online=${control.online} '
+            'ts=${control.ts} < ${_lastPresenceTs}',
+          );
+          return;
+        }
+        if (control.ts > 0) _lastPresenceTs = control.ts;
         if (!_presence.isClosed) _presence.add(control);
         if (_state == RemoteConnState.ready && !control.online) {
           _setState(RemoteConnState.draining);

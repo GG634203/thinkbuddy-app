@@ -606,6 +606,12 @@ class RemoteSessionService extends ChangeNotifier {
       _lastError = repairMessage;
     } else if (next == RemoteConnState.ready) {
       _lastError = null;
+      // `ready` means `relay.hello` arrived: the relay has registered this
+      // socket and is about to send the initial `relay.presence` for the
+      // desktop. Treat the desktop as online until a *newer* presence says
+      // otherwise — notifying `ready` with the `false` reset by `connect()`
+      // made the header flash (and sometimes stick on) "电脑离线".
+      _desktopOnline = true;
     }
     unawaited(
       MobileBackgroundCoordinator.instance.setRemoteActive(
@@ -620,6 +626,9 @@ class RemoteSessionService extends ChangeNotifier {
     final deviceId = _activeDeviceId;
     if (deviceId == null) return;
     _desktopOnline = true;
+    // Tell the UI now instead of after the two Drift round-trips below: the
+    // header must not stay on "电脑离线" while the outbox/cursor load.
+    _notify();
 
     // 1. Unacked commands first: a cancel issued while offline must land before
     //    anything else, and it keeps its original command_id. A queued
