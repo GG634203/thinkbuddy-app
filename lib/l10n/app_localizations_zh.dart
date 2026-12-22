@@ -18737,7 +18737,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteTitle => '遥控电脑';
 
   @override
-  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 DeepTutor，回答会边生成边回传到这里。';
+  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 ThinkBuddy，回答会边生成边回传到这里。';
 
   @override
   String get remoteDevicesEmptyTitle => '还没有配对过电脑';
@@ -37606,7 +37606,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get remoteTitle => '遥控电脑';
 
   @override
-  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 DeepTutor，回答会边生成边回传到这里。';
+  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 ThinkBuddy，回答会边生成边回传到这里。';
 
   @override
   String get remoteDevicesEmptyTitle => '还没有配对过电脑';
@@ -56543,7 +56543,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remoteTitle => '遙控電腦';
 
   @override
-  String get remoteSectionSubtitle => '用這台手機驅動你自己電腦上的 DeepTutor，回答會邊產生邊回傳到這裡。';
+  String get remoteSectionSubtitle => '用這台手機驅動你自己電腦上的 ThinkBuddy，回答會邊產生邊回傳到這裡。';
 
   @override
   String get remoteDevicesEmptyTitle => '還沒有配對過電腦';

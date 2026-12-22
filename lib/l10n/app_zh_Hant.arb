@@ -5709,7 +5709,7 @@
   "tokenUsagePreviewDesktop": "把它提到迴圈外，三次重試共用同一個鍵，伺服器就能識別並去重。",
   "workspaceDefaultName": "文件",
   "remoteTitle": "遙控電腦",
-  "remoteSectionSubtitle": "用這台手機驅動你自己電腦上的 DeepTutor，回答會邊產生邊回傳到這裡。",
+  "remoteSectionSubtitle": "用這台手機驅動你自己電腦上的 ThinkBuddy，回答會邊產生邊回傳到這裡。",
   "remoteDevicesEmptyTitle": "還沒有配對過電腦",
   "remoteDevicesEmptyBody": "先在電腦上啟動中繼，再輸入它顯示的 6 位配對碼。",
   "remoteAddDesktop": "新增電腦",

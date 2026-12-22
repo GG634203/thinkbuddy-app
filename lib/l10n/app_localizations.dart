@@ -34635,7 +34635,7 @@ abstract class AppLocalizations {
   /// One-line explanation under the remote computers list title.
   ///
   /// In en, this message translates to:
-  /// **'Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.'**
+  /// **'Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.'**
   String get remoteSectionSubtitle;
 
   /// Empty state title on the remote computers page.

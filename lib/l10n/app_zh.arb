@@ -7053,7 +7053,7 @@
   "accountBalanceUnavailable": "暂不可用",
   "workspaceDefaultName": "文档",
   "remoteTitle": "遥控电脑",
-  "remoteSectionSubtitle": "用这台手机驱动你自己电脑上的 DeepTutor，回答会边生成边回传到这里。",
+  "remoteSectionSubtitle": "用这台手机驱动你自己电脑上的 ThinkBuddy，回答会边生成边回传到这里。",
   "remoteDevicesEmptyTitle": "还没有配对过电脑",
   "remoteDevicesEmptyBody": "先在电脑上启动中继，再输入它显示的 6 位配对码。",
   "remoteAddDesktop": "添加电脑",

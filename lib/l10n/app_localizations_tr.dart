@@ -19993,7 +19993,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'DeepTutor\'ı bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.';
+      'ThinkBuddy\'yi bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.';
 
   @override
   String get remoteDevicesEmptyTitle => 'Eşleştirilmiş bilgisayar yok';

@@ -19281,7 +19281,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      '이 휴대폰으로 내 컴퓨터의 DeepTutor를 실행합니다. 답변이 생성되는 대로 여기로 전송됩니다.';
+      '이 휴대폰으로 내 컴퓨터의 ThinkBuddy를 실행합니다. 답변이 생성되는 대로 여기로 전송됩니다.';
 
   @override
   String get remoteDevicesEmptyTitle => '연결된 컴퓨터 없음';

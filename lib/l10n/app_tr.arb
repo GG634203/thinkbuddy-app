@@ -5709,7 +5709,7 @@
   "tokenUsagePreviewDesktop": "Döngünün dışına taşıyın; böylece üç yeniden deneme de aynı anahtarı paylaşır ve sunucu yinelenenleri algılayabilir.",
   "workspaceDefaultName": "Belgeler",
   "remoteTitle": "Uzak bilgisayar",
-  "remoteSectionSubtitle": "DeepTutor'ı bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.",
+  "remoteSectionSubtitle": "ThinkBuddy'yi bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.",
   "remoteDevicesEmptyTitle": "Eşleştirilmiş bilgisayar yok",
   "remoteDevicesEmptyBody": "Bilgisayarda aktarıcıyı başlatın, gösterdiği 6 haneli kodu girin.",
   "remoteAddDesktop": "Bilgisayar ekle",

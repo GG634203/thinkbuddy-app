@@ -20236,7 +20236,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'Запускайте DeepTutor на своём компьютере с этого телефона. Ответ приходит сюда по мере генерации.';
+      'Запускайте ThinkBuddy на своём компьютере с этого телефона. Ответ приходит сюда по мере генерации.';
 
   @override
   String get remoteDevicesEmptyTitle => 'Нет подключённых компьютеров';

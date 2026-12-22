@@ -19882,7 +19882,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.';
+      'Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.';
 
   @override
   String get remoteDevicesEmptyTitle => 'No paired computers';

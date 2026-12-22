@@ -25798,7 +25798,7 @@
     "description": "Name of the workspace created automatically on first launch so document tools have somewhere to write. Editable by the user afterwards."
   },
   "remoteTitle": "Remote computer",
-  "remoteSectionSubtitle": "Run DeepTutor on your own computer from this phone. The answer streams back here as it is written.",
+  "remoteSectionSubtitle": "Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.",
   "remoteDevicesEmptyTitle": "No paired computers",
   "remoteDevicesEmptyBody": "Start the relay on your computer, then enter the 6-digit code it shows.",
   "remoteAddDesktop": "Add computer",
