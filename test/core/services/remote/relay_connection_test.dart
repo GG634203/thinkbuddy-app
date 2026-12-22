@@ -356,6 +356,98 @@ void main() {
     });
   });
 
+  // The relay handshake for a revoked phone sends `relay.error` FIRST and then
+  // closes with 4003. Handling only the close loses the revocation because the
+  // error frame has already torn the socket down (`_onClosed` ignores it).
+  test('relay.error pairing_revoked before hello revokes without retry', () {
+    fakeAsync((async) {
+      final harness = _Harness();
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.transportOpen);
+
+      harness.socket.emit(
+        '{"type":"relay.error","code":"pairing_revoked",'
+        '"detail":"pairing revoked"}',
+      );
+      async.flushMicrotasks();
+
+      expect(harness.connection.isPairingRevoked, isTrue);
+      expect(harness.connection.state, RemoteConnState.idle);
+
+      // The relay's follow-up 4003 is harmless: the socket is already gone.
+      harness.socket.serverClose(4003, 'pairing_revoked');
+      async.flushMicrotasks();
+      expect(harness.connection.isPairingRevoked, isTrue);
+      expect(harness.connection.state, RemoteConnState.idle);
+
+      // No backoff retry is scheduled, and connect() stays a no-op.
+      async.elapse(const Duration(seconds: 30));
+      expect(harness.connectCalls, hasLength(1));
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connection.state, RemoteConnState.idle);
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('relay.error pairing_revoked while ready tears down and revokes', () {
+    fakeAsync((async) {
+      final harness = _Harness();
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      harness.deliverHello();
+      async.flushMicrotasks();
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      harness.socket.emit('{"type":"relay.error","code":"pairing_revoked"}');
+      async.flushMicrotasks();
+
+      expect(harness.connection.isPairingRevoked, isTrue);
+      expect(harness.connection.state, RemoteConnState.idle);
+      expect(harness.connection.send('{}'), isFalse);
+
+      harness.socket.serverClose(4003, 'pairing_revoked');
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 30));
+      expect(harness.connectCalls, hasLength(1));
+      expect(harness.connection.state, RemoteConnState.idle);
+
+      harness.connection.clearPairingRevoked();
+      expect(harness.connection.isPairingRevoked, isFalse);
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      expect(harness.connectCalls, hasLength(2));
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('other relay.error codes still only forward the control frame', () {
+    fakeAsync((async) {
+      final harness = _Harness();
+      harness.connection.connect('m_desktop');
+      async.flushMicrotasks();
+      harness.deliverHello();
+      async.flushMicrotasks();
+
+      harness.socket.emit(
+        '{"type":"relay.error","code":"device_offline","detail":"not on pod"}',
+      );
+      async.flushMicrotasks();
+
+      expect(harness.connection.isPairingRevoked, isFalse);
+      expect(harness.connection.state, RemoteConnState.ready);
+
+      harness.connection.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
   // §6 trap 2: the relay lets a missing `Sec-WebSocket-Protocol` through and
   // assumes `relay.v1`, so "the socket opened" proves nothing about which
   // protocol the two sides agreed on. Both outcomes are pinned here.

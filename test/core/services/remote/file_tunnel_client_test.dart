@@ -16,6 +16,29 @@ import 'package:flutter_test/flutter_test.dart';
 /// * documented statuses map to the UI failure kinds (502 -> unreachable,
 ///   400 -> invalidPath and not retryable).
 void main() {
+  group('RelayEndpoints.fileTunnelUri', () {
+    test('puts d=<desktop id> on /relay/http for ingress affinity', () {
+      expect(
+        RelayEndpoints.fileTunnelUri(Uri.parse('https://relay.test'), 'desk-9'),
+        Uri.parse('https://relay.test/relay/http?d=desk-9'),
+      );
+      // Base path/query are replaced; scheme, host and port are preserved.
+      expect(
+        RelayEndpoints.fileTunnelUri(
+          Uri.parse('https://relay.test:8443/prefix?old=1'),
+          'desktop-1',
+        ).toString(),
+        'https://relay.test:8443/relay/http?d=desktop-1',
+      );
+      // Same `d` as the phone socket so both hash to the same relay pod.
+      final base = Uri.parse('https://relay.test');
+      expect(
+        RelayEndpoints.fileTunnelUri(base, 'desktop-1').queryParameters['d'],
+        RelayEndpoints.phoneSocketUri(base, 'desktop-1').queryParameters['d'],
+      );
+    });
+  });
+
   Future<HttpServer> startServer(
     Future<void> Function(HttpRequest request) handle,
   ) async {
@@ -51,6 +74,7 @@ void main() {
     final paths = <String?>[];
     final accepts = <String?>[];
     final auths = <String?>[];
+    final tunnelDs = <String?>[];
     final server = await startServer((request) async {
       if (request.uri.path == '/relay/token') {
         final raw = await utf8.decoder.bind(request).join();
@@ -62,6 +86,7 @@ void main() {
         return;
       }
       if (request.uri.path == '/relay/http') {
+        tunnelDs.add(request.uri.queryParameters['d']);
         paths.add(request.headers.value('x-relay-path'));
         accepts.add(request.headers.value(HttpHeaders.acceptHeader));
         auths.add(request.headers.value(HttpHeaders.authorizationHeader));
@@ -122,6 +147,7 @@ void main() {
     );
     expect(accepts.single, relayDirContentType);
     expect(auths.single, 'Bearer access-1');
+    expect(tunnelDs.single, 'desktop-1');
 
     // The desktop-scoped phone ticket still carries this phone's phone_id, and
     // the token body uses the desktop id as device_id.
@@ -828,5 +854,87 @@ void main() {
       ),
     );
     expect(tunnelCalls, 2);
+  });
+
+  // Ingress hashes `/relay/http` by `$arg_d` to pick the pod holding the
+  // desktop's WebSocket: without `?d=<desktop id>` the request can land on a
+  // pod with no desktop in its ConnectionRegistry and the relay answers 502
+  // `device_offline` (shown as "无法访问该文件"). Every tunnel call must carry it.
+  test('list/open/download requests carry d=<desktop id> on /relay/http', () async {
+    final recordedUris = <Uri>[];
+    final payload = utf8.encode('hello tunnel');
+    final server = await startServer((request) async {
+      if (request.uri.path == '/relay/token') {
+        final raw = await utf8.decoder.bind(request).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(tokenReply(body, 'access-1')));
+        await request.response.close();
+        return;
+      }
+      if (request.uri.path == '/relay/http') {
+        recordedUris.add(request.uri);
+        final path = request.headers.value('x-relay-path') ?? '';
+        if (path.contains('__tb_list=1')) {
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            '$relayDirContentType; charset=utf-8',
+          );
+          request.response.write(
+            jsonEncode(<String, Object?>{
+              'path': '/',
+              'truncated': false,
+              'entries': <Object?>[
+                <String, Object?>{'name': 'a.txt', 'type': 'file', 'size': 12},
+              ],
+            }),
+          );
+        } else {
+          request.response.headers.set(
+            HttpHeaders.contentTypeHeader,
+            'application/octet-stream',
+          );
+          request.response.contentLength = payload.length;
+          request.response.add(payload);
+        }
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = 404;
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+    final httpClient = HttpClient();
+    addTearDown(() => httpClient.close(force: true));
+    final tokens = RelayTokenClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+    );
+    addTearDown(tokens.close);
+    final store = RemoteTicketStore(store: InMemoryRelayKeyValueStore());
+    await store.phoneDeviceId();
+    final client = RemoteFileTunnelClient(
+      tokens: tokens,
+      store: store,
+      deviceId: 'desktop-42',
+      httpClient: httpClient,
+      platformToken: () async => 'pt-1',
+    );
+    addTearDown(client.dispose);
+
+    final listing = await client.list('/');
+    expect(listing.entries.single.name, 'a.txt');
+    final handle = await client.open('/a.txt');
+    await handle.cancel();
+    final dir = await Directory.systemTemp.createTemp('tb_tunnel_d_');
+    addTearDown(() => dir.delete(recursive: true));
+    final target = File('${dir.path}${Platform.pathSeparator}a.txt');
+    await client.download('/a.txt', target);
+    expect(await target.readAsString(), 'hello tunnel');
+
+    expect(recordedUris.length, greaterThanOrEqualTo(3));
+    for (final uri in recordedUris) {
+      expect(uri.path, '/relay/http');
+      expect(uri.queryParameters['d'], 'desktop-42');
+    }
   });
 }

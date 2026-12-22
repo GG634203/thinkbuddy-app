@@ -352,8 +352,12 @@ class RemoteFileHandle {
   }
 }
 
-/// HTTP file tunnel: `GET {base}/relay/http` with `Authorization` and
-/// `X-Relay-Path`.
+/// HTTP file tunnel: `GET {base}/relay/http?d={desktop}` with `Authorization`
+/// and `X-Relay-Path`.
+///
+/// `d` is the Ingress consistent-hash key (same value as `/ws/phone?d=`) so
+/// every request reaches the relay pod holding the desktop's WebSocket; the
+/// target device itself still comes from the bearer ticket.
 ///
 /// The phone never touches `relay.http.*` frames — those exist between the
 /// relay and the desktop. From here it is ordinary HTTP: a streamed body, a
@@ -674,7 +678,7 @@ class RemoteFileTunnelClient {
 
   Future<_TunnelResponse> _sendGet(Map<String, String> headers) async {
     final request = await _client
-        .getUrl(RelayEndpoints.fileTunnelUri(_tokens.baseUri))
+        .getUrl(RelayEndpoints.fileTunnelUri(_tokens.baseUri, _deviceId))
         .timeout(headTimeout);
     headers.forEach(request.headers.set);
     try {

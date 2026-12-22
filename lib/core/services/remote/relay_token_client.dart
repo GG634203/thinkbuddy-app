@@ -20,7 +20,9 @@ class RelayEndpoints {
   static const String pairingVerifyPath = '/relay/pairing/verify';
   static const String devicesPath = '/relay/devices';
 
-  /// File tunnel. Target device comes from the bearer ticket, never a param.
+  /// File tunnel. The target device still comes from the bearer ticket, never
+  /// a param; `d` is only the Ingress consistent-hash key (the relay hashes
+  /// `/relay/http` by `$arg_d` to pick the pod holding the desktop's socket).
   static const String fileTunnelPath = '/relay/http';
   static const String phoneSocketPath = '/ws/phone';
 
@@ -45,7 +47,17 @@ class RelayEndpoints {
 
   static Uri devicesUri(Uri base) => base.replace(path: devicesPath);
 
-  static Uri fileTunnelUri(Uri base) => base.replace(path: fileTunnelPath);
+  /// `GET /relay/http?d=<desktopDeviceId>`.
+  ///
+  /// `d` is **not** how the target device is chosen (the bearer ticket does
+  /// that): it is the Ingress consistent-hash key and MUST be the desktop's
+  /// device id — the same value as `/ws/phone?d=` — or the request lands on a
+  /// pod whose ConnectionRegistry has no socket for the desktop and the relay
+  /// answers 502 `device_offline`. The relay itself ignores extra query params.
+  static Uri fileTunnelUri(Uri base, String desktopDeviceId) => base.replace(
+    path: fileTunnelPath,
+    queryParameters: <String, String>{'d': desktopDeviceId},
+  );
 }
 
 /// A verified pairing, as returned by `POST /relay/pairing/verify`.

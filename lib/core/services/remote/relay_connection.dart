@@ -275,25 +275,66 @@ class RelayConnection {
     log?.call('relay: pairing-revoked flag cleared');
   }
 
-  /// Marks the pairing as revoked without a `4003` close frame, e.g. when the
-  /// ticket exchange is rejected with 401/403 after the Keystore was wiped
-  /// while Drift still holds the desktop row. Only a successful re-pair or an
-  /// unpair clears the flag, exactly like the `4003` path.
+  /// Marks the pairing as revoked without needing a `4003` close frame, e.g.
+  /// when the relay sends `relay.error{code:"pairing_revoked"}` (the handshake
+  /// for a revoked phone emits that frame first and then closes with 4003) or
+  /// when the ticket exchange is rejected with 401/403 after the Keystore was
+  /// wiped while Drift still holds the desktop row. Only a successful re-pair
+  /// or an unpair clears the flag, exactly like the `4003` path.
   ///
-  /// Any in-flight attempt is superseded (its failure returns early on the
-  /// generation check), so the state settles on [RemoteConnState.idle] with no
-  /// retry timer instead of flipping to `failed` and re-dialling.
+  /// Any in-flight attempt and the current socket are torn down (late
+  /// callbacks are ignored by identity/generation), so the state settles on
+  /// [RemoteConnState.idle] with no retry timer instead of flipping to
+  /// `failed` and re-dialling.
   void markPairingRevoked() {
-    if (_pairingRevoked && _state == RemoteConnState.idle) return;
+    if (_pairingRevoked && _state == RemoteConnState.idle && _socket == null) {
+      return;
+    }
     _pairingRevoked = true;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _helloTimer?.cancel();
+    _helloTimer = null;
     _generation++;
     _openAttempt++;
     _opening = false;
     _openingDeviceId = null;
+    final socket = _socket;
+    final messages = _messages;
+    _socket = null;
+    _messages = null;
+    if (messages != null) {
+      // Detach without awaiting: `cancel()` called from inside `_onFrame`
+      // completes only after that callback returns, and awaiting it would
+      // stall the close and the next dial after a re-pair. Late frames are
+      // already ignored by the `_socket` identity check in `_onFrame`.
+      unawaited(messages.cancel().catchError((Object _) {}));
+    }
+    if (socket != null) {
+      // `_socket` is null now, so the relay's own 4003 close that follows the
+      // error frame is ignored by `_onClosed` (no retry, no state change).
+      // The flag and idle state are already set synchronously below.
+      unawaited(_closeRevokedSocket(socket));
+    }
     if (_state != RemoteConnState.idle) _setState(RemoteConnState.idle);
     log?.call('relay: pairing-revoked flag set');
+  }
+
+  /// Closes a socket detached by [markPairingRevoked] without blocking or
+  /// surfacing errors; closing is best-effort and never schedules a retry.
+  Future<void> _closeRevokedSocket(RelaySocket socket) async {
+    try {
+      await socket.close(1000, 'client_teardown');
+    } on Object {
+      // Already closed or dying: nothing else to do.
+    }
+    try {
+      await socket.closed.timeout(closeWaitTimeout);
+    } on Object {
+      log?.call(
+        'relay: close did not finish within ${closeWaitTimeout.inSeconds}s',
+      );
+    }
   }
 
   /// Sends a business frame, verbatim.
@@ -476,9 +517,17 @@ class RelayConnection {
         }
       case RelayErrorFrame():
         if (!_controls.isClosed) _controls.add(control);
-        // A relay.error before hello is one of the documented ways to never get
-        // a hello; waiting for the timeout would just add 5s to the failure.
-        if (_state == RemoteConnState.transportOpen) {
+        if (control.code == 'pairing_revoked') {
+          // Terminal in every state: the relay says this pair is gone, so
+          // waiting, retrying or falling into backoff is pointless. (The
+          // relay sends this frame and then closes with 4003; handling it
+          // here means revocation never depends on the close arriving after
+          // `_onFrame` has already torn the socket down.)
+          log?.call('relay: pairing revoked (relay.error)');
+          markPairingRevoked();
+        } else if (_state == RemoteConnState.transportOpen) {
+          // A relay.error before hello is one of the documented ways to never
+          // get a hello; waiting for the timeout would add 5s to the failure.
           log?.call('relay: error before hello: ${control.code}');
           _handleFailure(socket, 'relay_error:${control.code}');
         }
@@ -534,8 +583,9 @@ class RelayConnection {
       case RelayCloseAction.stop:
         _setState(RemoteConnState.idle);
       case RelayCloseAction.stopAndRepairPairing:
-        _pairingRevoked = true;
-        _setState(RemoteConnState.idle);
+        // Same terminal state as a `pairing_revoked` error frame: revoked,
+        // idle, no retry timer.
+        markPairingRevoked();
       case RelayCloseAction.block:
         _blocked = true;
         _reconnectTimer?.cancel();
@@ -549,7 +599,7 @@ class RelayConnection {
     required bool extended,
     String? reason,
   }) {
-    if (_disposed || _blocked) return;
+    if (_disposed || _blocked || _pairingRevoked) return;
     _setState(failedState);
     // Keeps [failedState] visible while the timer runs: the retry is pending,
     // but the user-facing fact is "this attempt failed", not "waiting".

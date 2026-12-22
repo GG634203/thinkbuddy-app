@@ -405,11 +405,18 @@ class RemoteSessionService extends ChangeNotifier {
 
   Future<void> _performSwitch(String deviceId) async {
     final current = state;
-    if (_activeDeviceId == deviceId &&
-        current != RemoteConnState.idle &&
-        current != RemoteConnState.failed) {
-      // Already dialling or connected to this desktop: nothing to switch.
-      return;
+    if (_activeDeviceId == deviceId) {
+      if (_connection.isPairingRevoked) {
+        // Re-entering or "retrying" the revoked desktop must keep the
+        // "pair again" state instead of clearing the message or dialling.
+        _lastError = repairMessage;
+        _notify();
+        return;
+      }
+      if (current != RemoteConnState.idle && current != RemoteConnState.failed) {
+        // Already dialling or connected to this desktop: nothing to switch.
+        return;
+      }
     }
     final previous = _activeDeviceId;
     await _connection.disconnect(code: 1000);
@@ -418,6 +425,9 @@ class RemoteSessionService extends ChangeNotifier {
       // computer must not inherit the block. The same desktop stays blocked
       // until the user taps retry after freeing a slot (`retryAfterBlock`).
       _connection.clearBlock();
+      // `pairing_revoked` belongs to the previous desktop's pair too: another
+      // computer's pairing is still valid and must be connectable.
+      _connection.clearPairingRevoked();
     }
     _releaseFileClient();
     // Only the in-memory turn is dropped; the persisted cursor is what lets
@@ -965,7 +975,15 @@ class RemoteSessionService extends ChangeNotifier {
 
   void _onControlFrame(RelayControlFrame frame) {
     if (frame is RelayErrorFrame) {
-      _lastError = '中继提示：${frame.code}';
+      if (frame.code == 'pairing_revoked') {
+        // Terminal, never a generic "中继提示：pairing_revoked": the pair is
+        // gone, so settle on revoked + idle with the repair message. Calling
+        // the connection again is idempotent and keeps both layers in step.
+        _connection.markPairingRevoked();
+        _lastError = repairMessage;
+      } else {
+        _lastError = '中继提示：${frame.code}';
+      }
     }
     _notify();
   }
