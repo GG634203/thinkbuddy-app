@@ -47,11 +47,13 @@ class RemoteSessionService extends ChangeNotifier {
     RelayBackoffPolicy backoff = const RelayBackoffPolicy(),
     Uuid? uuid,
     RelayTargetResolver? resolveTarget,
+    RemoteDevicesApi? devicesApi,
   }) : _repository = repository,
        _ticketStore = ticketStore,
        _tokenClient = tokenClient,
        _platformToken = platformToken,
-       _uuid = uuid ?? const Uuid() {
+       _uuid = uuid ?? const Uuid(),
+       _devicesApi = devicesApi {
     _connection = RelayConnection(
       // Tests inject a resolver so no ticket is minted and no HTTP happens;
       // production always goes through [_resolveTarget], where a retry cannot
@@ -106,9 +108,44 @@ class RemoteSessionService extends ChangeNotifier {
   Future<void>? _switchInFlight;
   String? _switchTarget;
 
+  /// Latest `GET /relay/devices` snapshot (memory only; zero Drift migration).
+  List<RemoteDeviceSummary> _discovered = const <RemoteDeviceSummary>[];
+
+  // --- multi-phone ownership gate (v2) -------------------------------------
+  /// Turns this phone has claimed (own submit / outbox replay / local cursor).
+  final Set<String> _claimedTurnIds = <String>{};
+
+  /// Foreign turns already rejected, so a burst of their events is not
+  /// re-evaluated every frame.
+  final Set<String> _rejectedTurnIds = <String>{};
+
+  /// null = no first frame seen yet; true = an old desktop that does not echo
+  /// `client_submission_id`, so every event is rendered (v1 behaviour).
+  bool? _legacyBroadcast;
+
+  /// `session_id` restored from the local conversation's extras; seeds the
+  /// turn client so a second message continues the same desktop session.
+  String? _conversationSessionId;
+
+  /// Persistence hooks assigned by `RemoteController` while a locally stored
+  /// conversation is bound (v2 §4.2). Plain callbacks keep this core layer
+  /// free of any database dependency.
+  void Function(String text)? onUserMessage;
+  void Function(RemoteChatMessage message, String turnId)? onAssistantMessage;
+
+  /// Fired whenever the turn cursor advances: `(turnId, sessionId, lastSeq)`.
+  void Function(String turnId, String? sessionId, int lastSeq)? onTurnCursor;
+
   /// The one user-facing sentence for `4003`. Kept as a constant so the banner
   /// cannot silently change while the flag is still set.
-  static const String repairMessage = '配对已失效，需要重新配对。';
+  static const String repairMessage = '已从这台电脑移除，可重新连接';
+
+  /// The one user-facing sentence for `4004`.
+  static const String remoteDisabledMessage = '电脑未开启远程连接';
+
+  /// The one-tap connect was answered by a relay/desktop that does not know
+  /// the v2 endpoint yet.
+  static const String connectUnsupportedMessage = '电脑端版本过旧，请升级电脑端后重试';
 
   /// Protocol errors that mean "not now" rather than "never": the queued
   /// `start_turn` stays in the outbox and is replayed on the next `ready`.
@@ -137,6 +174,32 @@ class RemoteSessionService extends ChangeNotifier {
 
   bool get needsRepairing => _connection.isPairingRevoked;
 
+  /// True after `4004`: the desktop has 「允许移动设备远程连接」 switched off.
+  bool get isRemoteDisabled => _connection.isRemoteDisabled;
+
+  /// True when the session cannot dial without the user acting first (4003 or
+  /// 4004). The UI uses it to decide "重试连接" vs a plain retry.
+  bool get needsReconnect =>
+      _connection.isPairingRevoked || _connection.isRemoteDisabled;
+
+  /// Last `GET /relay/devices` snapshot (all account devices, including ones
+  /// not paired on this phone). Empty until the first successful refresh.
+  List<RemoteDeviceSummary> get discovered =>
+      List<RemoteDeviceSummary>.unmodifiable(_discovered);
+
+  /// Snapshot entry for [deviceId], or null when absent/failed.
+  RemoteDeviceSummary? discoveredFor(String deviceId) {
+    for (final summary in _discovered) {
+      if (summary.deviceId == deviceId) return summary;
+    }
+    return null;
+  }
+
+  /// Whether [deviceId] currently accepts remote connections. Unknown (no
+  /// snapshot / old relay without the field) is treated as enabled.
+  bool remoteEnabledFor(String deviceId) =>
+      discoveredFor(deviceId)?.remoteEnabled ?? true;
+
   bool get desktopOnline => _desktopOnline;
 
   String? get lastError => _lastError;
@@ -156,110 +219,119 @@ class RemoteSessionService extends ChangeNotifier {
   /// True between [enterFileBrowsing] and [leaveFileBrowsing].
   bool get browsingFiles => _fileClient != null;
 
-  // --- pairing -------------------------------------------------------------
+  // --- connecting ----------------------------------------------------------
 
-  /// Verifies a 6-digit code and stores the resulting pair.
+  /// v2 免配对码一键连接：`POST /relay/devices/{id}/connect` with this phone's
+  /// own ticket, then store the pair locally.
   ///
-  /// Two tickets are minted because they authorise different things: one is
-  /// scoped to this phone (used by `/relay/pairing/verify`), one to the desktop
-  /// (used by `/ws/phone?d=<desktop>`). The relay answers `403` when a ticket
-  /// is presented for the wrong device, so they cannot be shared.
-  Future<PairedDesktop> pair({
-    required String code,
-    required String phoneLabel,
+  /// Steps (order matters):
+  /// 1. mint/refresh the phone-scoped ticket (`role=phone, device_id=phoneId`);
+  /// 2. call the relay: it checks the account, the desktop's `remote_enabled`
+  ///    switch, and upserts the pair (idempotent, also un-revokes);
+  /// 3. add the row to the local paired set (name from `device_name`);
+  /// 4. clear the 4003/4004 flags so the caller can dial.
+  ///
+  /// The desktop-scoped ticket for `/ws/phone?d=<desktop>` is NOT minted here:
+  /// the existing [_resolveTarget] does that on dial, and the relay accepts it
+  /// as long as the pair exists.
+  Future<PairedDesktop> connectWithoutCode(
+    String deviceId, {
+    String phoneLabel = '',
   }) async {
-    final trimmed = code.trim();
-    if (trimmed.length != 6 || int.tryParse(trimmed) == null) {
-      throw const RelayPairingException('配对码应为 6 位数字');
+    final id = deviceId.trim();
+    if (id.isEmpty) {
+      throw const RelayPairingException('设备 ID 不能为空');
     }
+    final api = _devicesApi ??= RemoteDevicesApi(
+      tokens: _tokenClient,
+      store: _ticketStore,
+      uuid: _uuid,
+      platformToken: _platformToken,
+    );
     final phoneId = await _ticketStore.phoneDeviceId();
     await _ticketStore.warmUp(phoneId);
-    final platformToken = await _platformToken();
-    if (platformToken == null || platformToken.isEmpty) {
-      throw const RelayPairingException('未登录 ThinkBuddy 账号，无法配对');
-    }
-
-    final RelayTicket phoneTicket;
+    final ConnectReceipt receipt;
     try {
-      phoneTicket = await _tokenClient.ensureFresh(
-        deviceId: phoneId,
-        cached: _ticketStore.load(phoneId),
-        role: 'phone',
-        // The relay requires every phone ticket to name the phone itself:
-        // `device_id` alone cannot tell which of the 4 paired phones is asking.
-        phoneId: phoneId,
-        platformToken: () async => platformToken,
+      receipt = await api.connect(id, phoneLabel: phoneLabel.trim());
+    } on RemoteDevicesUnavailableException catch (error) {
+      throw RelayPairingException(
+        error.reason == 'timeout'
+            ? '连接失败：请求超时，请检查网络后重试'
+            : '连接失败：网络不可用，请检查网络后重试',
       );
     } on RelayHttpException catch (error) {
-      throw _asPairingException(error, stage: '换票');
-    }
-    await _ticketStore.save(phoneTicket);
-
-    final PairingReceipt receipt;
-    try {
-      receipt = await _tokenClient.verifyPairing(
-        accessToken: phoneTicket.accessToken,
-        code: trimmed,
-        phoneLabel: phoneLabel,
-      );
-    } on RelayHttpException catch (error) {
-      throw _asPairingException(error, stage: '配对');
+      throw RelayPairingException(_connectErrorMessage(error));
     }
 
-    // The desktop's own ticket, so `/ws/phone?d=<desktop>` can be dialled.
-    // It is still a phone ticket (`role=phone`), so it carries the same
-    // `phone_id` — only `device_id` differs (desktop id instead of ours).
-    try {
-      final desktopTicket = await _tokenClient.exchangePlatformToken(
-        platformToken: platformToken,
-        deviceId: receipt.deviceId,
-        phoneId: phoneId,
-      );
-      await _ticketStore.save(desktopTicket);
-    } on RelayHttpException catch (error) {
-      throw _asPairingException(error, stage: '为电脑换票');
-    }
-
+    final pairedAt = receipt.pairedAt.millisecondsSinceEpoch == 0
+        ? DateTime.now()
+        : receipt.pairedAt;
+    final summary = discoveredFor(receipt.deviceId);
     await _repository.upsertDesktop(
       deviceId: receipt.deviceId,
-      // `pairing/verify` echoes this *phone's* label, not the desktop's name,
-      // so there is nothing truthful to store yet: the row falls back to the
-      // device id through [PairedDesktop.displayName] until the desktop
-      // announces a name of its own (M2).
-      name: '',
-      platform: '',
-      pairedAt: receipt.createdAt.millisecondsSinceEpoch == 0
-          ? DateTime.now()
-          : receipt.createdAt,
+      name: receipt.deviceName.isNotEmpty
+          ? receipt.deviceName
+          : (summary?.name ?? ''),
+      platform: summary?.platform ?? '',
+      pairedAt: pairedAt,
     );
-    // A successful pairing is one of the two events allowed to clear the
-    // `4003` flag (the other is unpairing): the user has done what the
-    // "pair again" prompt asked for.
+    // A fresh connect is one of the events allowed to clear both terminal
+    // flags (the other is switching to another desktop / unpairing).
     _connection.clearPairingRevoked();
-    if (_lastError == repairMessage) _lastError = null;
+    _connection.clearRemoteDisabled();
+    if (_lastError == repairMessage || _lastError == remoteDisabledMessage) {
+      _lastError = null;
+    }
     await refreshDesktops();
-    _log('paired with ${receipt.deviceId}, scopes=${receipt.scopes.join(",")}');
+    _log(
+      'connected to ${receipt.deviceId} (${receipt.deviceName}), '
+      'scopes=${receipt.scopes.join(",")}',
+    );
     return (await _repository.findDesktop(receipt.deviceId)) ??
         PairedDesktop(
           deviceId: receipt.deviceId,
-          name: '',
-          platform: '',
-          pairedAt: DateTime.now(),
+          name: receipt.deviceName,
+          platform: summary?.platform ?? '',
+          pairedAt: pairedAt,
         );
+  }
+
+  /// Maps a failed one-tap connect onto a user-facing sentence.
+  static String _connectErrorMessage(RelayHttpException error) {
+    final code = error.code;
+    if (error.statusCode == 404) {
+      // `device_not_found` is the relay's deliberate 404 (not in this account
+      // or deleted); any other 404 means the relay/PC predates v2.
+      return code == 'device_not_found'
+          ? '未找到这台电脑，请确认电脑已登录同一账号'
+          : connectUnsupportedMessage;
+    }
+    if (error.statusCode == 405 || error.statusCode == 501) {
+      return connectUnsupportedMessage;
+    }
+    if (error.statusCode == 403 && code == 'remote_disabled') {
+      return remoteDisabledMessage;
+    }
+    if (error.statusCode == 0) return '连接失败：网络不可用，请检查网络后重试';
+    return '连接失败：${code.isEmpty ? 'HTTP ${error.statusCode}' : code}';
   }
 
   Future<void> unpair(String deviceId) async {
     await _repository.removeDesktop(deviceId);
     await _ticketStore.clear(deviceId);
-    // Unpairing is the second event allowed to clear `4003`.
+    // Unpairing is the second event allowed to clear `4003` / `4004`.
     _connection.clearPairingRevoked();
-    if (_lastError == repairMessage) _lastError = null;
+    _connection.clearRemoteDisabled();
+    if (_lastError == repairMessage || _lastError == remoteDisabledMessage) {
+      _lastError = null;
+    }
     if (_activeDeviceId == deviceId) {
       await _connection.disconnect();
       _releaseFileClient();
       _turn = null;
       _turnInFlight = false;
       _pendingSubmissionId = null;
+      _resetOwnership();
     }
     await refreshDesktops();
   }
@@ -331,6 +403,7 @@ class RemoteSessionService extends ChangeNotifier {
       // store before `api.list()` reads it synchronously.
       await _ticketStore.warmUp(await _ticketStore.phoneDeviceId());
       final summaries = await api.list();
+      _discovered = summaries;
       for (final summary in summaries) {
         await _repository.applyDeviceSnapshot(
           deviceId: summary.deviceId,
@@ -358,19 +431,27 @@ class RemoteSessionService extends ChangeNotifier {
   /// Dials the paired desktop and resumes an unfinished turn if one is stored.
   Future<void> connect(String deviceId) async {
     if (_connection.isPairingRevoked) {
-      // Keep the "pair again" banner: connecting is a no-op on the network
-      // until the user re-pairs (see RelayConnection.connect).
+      // Keep the "removed from this computer" banner: connecting is a no-op on
+      // the network until the user retries via免码 connect (retryConnection).
       _lastError = repairMessage;
       _log('connect ignored: pairing revoked (4003)');
+      _notify();
+      return;
+    }
+    if (_connection.isRemoteDisabled) {
+      _lastError = remoteDisabledMessage;
+      _log('connect ignored: remote disabled (4004)');
       _notify();
       return;
     }
     if (_activeDeviceId != deviceId) {
       _messages.clear();
       _turns.clear();
+      _conversationSessionId = null;
       _turn = null;
       _turnInFlight = false;
       _pendingSubmissionId = null;
+      _resetOwnership();
       _releaseFileClient();
     }
     _activeDeviceId = deviceId;
@@ -407,9 +488,14 @@ class RemoteSessionService extends ChangeNotifier {
     final current = state;
     if (_activeDeviceId == deviceId) {
       if (_connection.isPairingRevoked) {
-        // Re-entering or "retrying" the revoked desktop must keep the
-        // "pair again" state instead of clearing the message or dialling.
+        // Re-entering the removed desktop keeps the message instead of
+        // clearing it or dialling (retry goes through retryConnection).
         _lastError = repairMessage;
+        _notify();
+        return;
+      }
+      if (_connection.isRemoteDisabled) {
+        _lastError = remoteDisabledMessage;
         _notify();
         return;
       }
@@ -425,9 +511,10 @@ class RemoteSessionService extends ChangeNotifier {
       // computer must not inherit the block. The same desktop stays blocked
       // until the user taps retry after freeing a slot (`retryAfterBlock`).
       _connection.clearBlock();
-      // `pairing_revoked` belongs to the previous desktop's pair too: another
-      // computer's pairing is still valid and must be connectable.
+      // `pairing_revoked` / `remote_disabled` belong to the previous desktop's
+      // pair too: another computer's pairing is still valid.
       _connection.clearPairingRevoked();
+      _connection.clearRemoteDisabled();
     }
     _releaseFileClient();
     // Only the in-memory turn is dropped; the persisted cursor is what lets
@@ -435,12 +522,56 @@ class RemoteSessionService extends ChangeNotifier {
     _turn = null;
     _turnInFlight = false;
     _pendingSubmissionId = null;
+    _resetOwnership();
     _messages.clear();
     _turns.clear();
+    _conversationSessionId = null;
     _lastError = null;
     _desktopOnline = false;
     _activeDeviceId = deviceId;
     _notify();
+    await _connection.connect(deviceId);
+  }
+
+  /// 「重试连接」 (v2 §6.1).
+  ///
+  /// For `4004`/`4003` the local flags may be stale: refresh the snapshot
+  /// first. Still disabled -> keep the message; enabled -> clear the flag and
+  /// dial (a 4003 may need a fresh免码 connect to recreate the pair).
+  /// A `4029` block keeps its own retry; everything else redials directly.
+  Future<void> retryConnection() async {
+    final deviceId = _activeDeviceId;
+    if (deviceId == null) return;
+    if (_connection.isRemoteDisabled || _connection.isPairingRevoked) {
+      await refreshDevices();
+      final summary = discoveredFor(deviceId);
+      if (summary != null && !summary.remoteEnabled) {
+        _lastError = remoteDisabledMessage;
+        _notify();
+        return;
+      }
+      if (_connection.isPairingRevoked) {
+        // 4003 removed the pair: only a fresh connect can recreate it.
+        try {
+          await connectWithoutCode(deviceId);
+        } on RelayPairingException catch (error) {
+          _lastError = error.message;
+          _notify();
+          return;
+        }
+      }
+      _connection.clearRemoteDisabled();
+      _connection.clearPairingRevoked();
+      _lastError = null;
+      _desktopOnline = false;
+      await _connection.connect(deviceId);
+      return;
+    }
+    if (_connection.isBlocked) {
+      await retryAfterBlock();
+      return;
+    }
+    _lastError = null;
     await _connection.connect(deviceId);
   }
 
@@ -490,6 +621,7 @@ class RemoteSessionService extends ChangeNotifier {
     _messages.add(
       RemoteChatMessage(id: 'u:$submissionId', fromUser: true, text: content),
     );
+    onUserMessage?.call(content);
     turn.sendPreparedStart(
       frame: frame,
       submissionId: submissionId,
@@ -526,9 +658,14 @@ class RemoteSessionService extends ChangeNotifier {
   RemoteTurnClient _turnClient() {
     return _turn ??= RemoteTurnClient(
       send: _sendRaw,
+      sessionId: _conversationSessionId,
       onCursorChanged: (turnId, sessionId, lastSeq) {
         final deviceId = _activeDeviceId;
         if (deviceId == null) return;
+        if (sessionId != null && sessionId.isNotEmpty) {
+          _conversationSessionId = sessionId;
+        }
+        onTurnCursor?.call(turnId, sessionId, lastSeq);
         unawaited(
           _repository.saveCursor(
             turnId: turnId,
@@ -539,6 +676,50 @@ class RemoteSessionService extends ChangeNotifier {
         );
       },
     );
+  }
+
+  /// Replaces the in-memory transcript with messages loaded from a locally
+  /// stored conversation (v2 §4.5) and restores its desktop session id.
+  ///
+  /// Call after the socket target is chosen: switching desktop clears the
+  /// transcript, so hydrating before `switchDevice` would be wiped.
+  void hydrateTranscript(
+    List<RemoteChatMessage> messages, {
+    String? sessionId,
+  }) {
+    _messages
+      ..clear()
+      ..addAll(messages);
+    _turns.clear();
+    _pendingSubmissionId = null;
+    _turnInFlight = false;
+    _resetOwnership();
+    _turn = null;
+    _conversationSessionId = (sessionId ?? '').isEmpty ? null : sessionId;
+    _notify();
+  }
+
+  /// The assistant bubble currently streaming, or null when no turn is open.
+  ///
+  /// Used when leaving a conversation mid-turn so the partial answer can be
+  /// persisted once as cancelled.
+  RemoteChatMessage? snapshotInFlightAssistant() {
+    if (!_turnInFlight) return null;
+    final turnId = _turn?.turnId;
+    if (turnId == null || turnId.isEmpty) return null;
+    final id = 'a:$turnId';
+    for (final message in _messages) {
+      if (message.id == id) return message;
+    }
+    return null;
+  }
+
+  /// Drops the active callback binding (leaving a stored conversation).
+  void clearConversationBinding() {
+    onUserMessage = null;
+    onAssistantMessage = null;
+    onTurnCursor = null;
+    _conversationSessionId = null;
   }
 
   Future<RelayTarget> _resolveTarget(String deviceId) async {
@@ -564,6 +745,9 @@ class RemoteSessionService extends ChangeNotifier {
           await _repository.findDesktop(deviceId) != null) {
         _connection.markPairingRevoked();
         _lastError = repairMessage;
+      } else if (error.code == 'remote_disabled') {
+        _connection.markRemoteDisabled();
+        _lastError = remoteDisabledMessage;
       }
       _notify();
       rethrow;
@@ -592,6 +776,8 @@ class RemoteSessionService extends ChangeNotifier {
       _lastError = '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
     } else if (next == RemoteConnState.idle && _connection.isPairingRevoked) {
       _lastError = repairMessage;
+    } else if (next == RemoteConnState.idle && _connection.isRemoteDisabled) {
+      _lastError = remoteDisabledMessage;
     } else if (next == RemoteConnState.ready) {
       _lastError = null;
       // `ready` means `relay.hello` arrived: the relay has registered this
@@ -640,6 +826,10 @@ class RemoteSessionService extends ChangeNotifier {
       final cursor = await _repository.loadLatestCursor(deviceId);
       if (cursor != null && cursor.turnId.isNotEmpty) {
         final turn = _turnClient();
+        // The persisted cursor row is this phone's proof of ownership: the
+        // resumed turn's frames no longer carry client_submission_id (only
+        // seq 1 did), and they must pass the gate without re-claiming.
+        _claimedTurnIds.add(cursor.turnId);
         turn.resume(
           turnId: cursor.turnId,
           afterSeq: cursor.lastSeq,
@@ -671,16 +861,61 @@ class RemoteSessionService extends ChangeNotifier {
     return null;
   }
 
+  /// Multi-phone ownership gate (v2 §3.3).
+  ///
+  /// The relay broadcasts every desktop frame to every connected phone; the
+  /// desktop echoes `metadata.client_submission_id` on the first frame of a
+  /// turn so each phone can claim its own `turn_id`. A foreign turn is dropped
+  /// before it can touch the cursor, `_turnId` or `session_id`.
+  bool _admitEvent(RemoteStreamEvent event) {
+    final turnId = event.turnId;
+    if (turnId.isEmpty) return true;
+    if (_claimedTurnIds.contains(turnId)) return true;
+    if (_rejectedTurnIds.contains(turnId)) return false;
+    final cid = event.metadata['client_submission_id'];
+    if (cid is String && cid.isNotEmpty) {
+      _legacyBroadcast = false;
+      if (cid == _pendingSubmissionId) {
+        _claimedTurnIds.add(turnId);
+        _log('claimed turn $turnId for submission $cid');
+        return true;
+      }
+      _rejectedTurnIds.add(turnId);
+      _log('dropped event for foreign turn $turnId');
+      return false;
+    }
+    if (event.seq == 1) {
+      // First frame without the key: an older desktop (no echo). Degrade to
+      // the v1 behaviour — render every frame of the turn.
+      _legacyBroadcast = true;
+      _claimedTurnIds.add(turnId);
+      return true;
+    }
+    if (_legacyBroadcast == true) return true;
+    _rejectedTurnIds.add(turnId);
+    return false;
+  }
+
+  void _resetOwnership() {
+    _claimedTurnIds.clear();
+    _rejectedTurnIds.clear();
+    _legacyBroadcast = null;
+  }
+
   void _onBusinessFrame(String raw) {
-    final turn = _turn ?? _turnClient();
-    // Read the cursor *before* the frame is handled: `handleFrame` advances it,
-    // and an event at or below what has already been rendered is a replay (the
-    // desktop re-sending, or a resume that asked for one seq too few). Rendering
-    // it again is exactly the duplicated word the acceptance test looks for.
-    final rendered = turn.lastSeq;
-    final frame = turn.handleFrame(raw);
-    switch (frame) {
+    final parsed = RemoteInboundFrame.tryParse(raw);
+    if (parsed == null) return;
+    switch (parsed) {
       case RemoteStreamEventFrame(:final event):
+        if (!_admitEvent(event)) return;
+        final turn = _turn ?? _turnClient();
+        // Read the cursor *before* the frame is handled: `handleFrame` advances
+        // it, and an event at or below what has already been rendered is a
+        // replay (the desktop re-sending, or a resume that asked for one seq
+        // too few). Rendering it again is exactly the duplicated word the
+        // acceptance test looks for.
+        final rendered = turn.lastSeq;
+        turn.handleFrame(raw);
         final isReplay = event.seq != 0 && event.seq <= rendered;
         // The first real event proves the desktop accepted the start_turn:
         // the outbox row is no longer needed for replay.
@@ -700,7 +935,23 @@ class RemoteSessionService extends ChangeNotifier {
         } else {
           unawaited(_repository.markCommandAcked(commandId));
         }
-      case RemoteProtocolErrorFrame(:final message, :final errorCode):
+      case RemoteProtocolErrorFrame(
+        :final message,
+        :final errorCode,
+        :final clientSubmissionId,
+      ):
+        // Ownership (v2 §3.2): an echo names the submission; an empty echo is
+        // an older desktop and only renders while this phone has a pending
+        // submission.
+        if (clientSubmissionId.isNotEmpty) {
+          if (clientSubmissionId != _pendingSubmissionId) {
+            _log('dropped protocol_error for foreign submission');
+            return;
+          }
+        } else if (_pendingSubmissionId == null) {
+          _log('dropped protocol_error with no pending submission');
+          return;
+        }
         _lastError = message.isEmpty ? errorCode : message;
         // A rejected start_turn (invalid frame, unsupported capability, …) is
         // not worth replaying; a transient error (coordination_unavailable)
@@ -719,7 +970,6 @@ class RemoteSessionService extends ChangeNotifier {
       case RemoteActiveTurnInfoFrame():
       case RemotePongFrame():
       case RemoteUnknownInboundFrame():
-      case null:
         break;
     }
     _notify();
@@ -967,6 +1217,15 @@ class RemoteSessionService extends ChangeNotifier {
       }
       unawaited(_repository.deleteCursor(turnId));
     }
+    if (turnId.isNotEmpty) {
+      final id = 'a:$turnId';
+      for (final message in _messages) {
+        if (message.id == id) {
+          onAssistantMessage?.call(message, turnId);
+          break;
+        }
+      }
+    }
     // Fallback cleanup: normally the first StreamEvent already removed it.
     _clearPendingSubmission();
     _turnInFlight = false;
@@ -981,6 +1240,9 @@ class RemoteSessionService extends ChangeNotifier {
         // the connection again is idempotent and keeps both layers in step.
         _connection.markPairingRevoked();
         _lastError = repairMessage;
+      } else if (frame.code == 'remote_disabled') {
+        _connection.markRemoteDisabled();
+        _lastError = remoteDisabledMessage;
       } else {
         _lastError = '中继提示：${frame.code}';
       }
@@ -1083,19 +1345,6 @@ class RemoteSessionService extends ChangeNotifier {
     if (client == null) return;
     _fileClient = null;
     unawaited(client.dispose());
-  }
-
-  RelayPairingException _asPairingException(
-    RelayHttpException error, {
-    required String stage,
-  }) {
-    // 401/403 on /relay/token is the one premise M1 could not verify from the
-    // client: it means the relay does not accept this account's token, which is
-    // a server-side decision, not something the app may work around.
-    final hint = error.isCredentialRejection
-        ? '（中继未接受账号 token，${error.code}）'
-        : '';
-    return RelayPairingException('$stage失败：${error.code}$hint');
   }
 
   void _log(String message) {

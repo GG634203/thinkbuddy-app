@@ -327,4 +327,264 @@ void main() {
       ),
     );
   });
+
+  test('connect POSTs /relay/devices/{id}/connect with the phone ticket and parses the receipt', () async {
+    final methods = <String>[];
+    final paths = <String>[];
+    final authHeaders = <String?>[];
+    final bodies = <Map<String, dynamic>>[];
+    final server = await startServer((request) async {
+      if (request.uri.path == '/relay/token') {
+        final raw = await utf8.decoder.bind(request).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(tokenReply(body, 'access-1')));
+        await request.response.close();
+        return;
+      }
+      if (request.uri.path == '/relay/devices/d-1/connect') {
+        methods.add(request.method);
+        paths.add(request.uri.path);
+        authHeaders.add(request.headers.value(HttpHeaders.authorizationHeader));
+        final raw = await utf8.decoder.bind(request).join();
+        bodies.add(jsonDecode(raw) as Map<String, dynamic>);
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode(<String, Object?>{
+            'device_id': 'd-1',
+            'device_name': '书房电脑',
+            'phone_id': 'p-1',
+            'phone_label': '我的手机',
+            'scopes': <String>['remote.view', 'remote.answer'],
+            'paired_at': '2026-02-03T04:05:06Z',
+          }),
+        );
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = 404;
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final httpClient = HttpClient();
+    addTearDown(() => httpClient.close(force: true));
+    final baseUri = Uri.parse('http://127.0.0.1:${server.port}');
+    final tokens = RelayTokenClient(baseUri: baseUri);
+    addTearDown(tokens.close);
+    final store = RemoteTicketStore(store: InMemoryRelayKeyValueStore());
+    final phoneId = await store.phoneDeviceId();
+    final api = RemoteDevicesApi(
+      tokens: tokens,
+      store: store,
+      uuid: const Uuid(),
+      httpClient: httpClient,
+      platformToken: () async => 'pt-1',
+    );
+    addTearDown(api.close);
+
+    final receipt = await api.connect('d-1', phoneLabel: '我的手机');
+
+    expect(methods, <String>['POST']);
+    expect(paths, <String>['/relay/devices/d-1/connect']);
+    expect(authHeaders, <String?>['Bearer access-1']);
+    expect(bodies.single['phone_label'], '我的手机');
+    expect(store.load(phoneId, role: 'phone')?.accessToken, 'access-1');
+    expect(receipt.deviceId, 'd-1');
+    expect(receipt.deviceName, '书房电脑');
+    expect(receipt.phoneId, 'p-1');
+    expect(receipt.phoneLabel, '我的手机');
+    expect(receipt.scopes, <String>['remote.view', 'remote.answer']);
+    expect(receipt.pairedAt, DateTime.utc(2026, 2, 3, 4, 5, 6));
+  });
+
+  test('connect 403 remote_disabled and 404 device_not_found surface as RelayHttpException', () async {
+    var status = 403;
+    var code = 'remote_disabled';
+    final server = await startServer((request) async {
+      if (request.uri.path == '/relay/token') {
+        final raw = await utf8.decoder.bind(request).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(tokenReply(body, 'access-1')));
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = status;
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode(<String, Object?>{'code': code, 'message': 'nope'}),
+      );
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final httpClient = HttpClient();
+    addTearDown(() => httpClient.close(force: true));
+    final baseUri = Uri.parse('http://127.0.0.1:${server.port}');
+    final tokens = RelayTokenClient(baseUri: baseUri);
+    addTearDown(tokens.close);
+    final store = RemoteTicketStore(store: InMemoryRelayKeyValueStore());
+    await store.phoneDeviceId();
+    final api = RemoteDevicesApi(
+      tokens: tokens,
+      store: store,
+      uuid: const Uuid(),
+      httpClient: httpClient,
+      platformToken: () async => 'pt-1',
+    );
+    addTearDown(api.close);
+
+    await expectLater(
+      api.connect('d-1'),
+      throwsA(
+        isA<RelayHttpException>()
+            .having((e) => e.statusCode, 'statusCode', 403)
+            .having((e) => e.code, 'code', 'remote_disabled'),
+      ),
+    );
+
+    status = 404;
+    code = 'device_not_found';
+    await expectLater(
+      api.connect('d-1'),
+      throwsA(
+        isA<RelayHttpException>()
+            .having((e) => e.statusCode, 'statusCode', 404)
+            .having((e) => e.code, 'code', 'device_not_found'),
+      ),
+    );
+  });
+
+  test('connect re-mints the phone ticket once on 401 and retries', () async {
+    final tokenBodies = <Map<String, dynamic>>[];
+    final authHeaders = <String?>[];
+    final server = await startServer((request) async {
+      if (request.uri.path == '/relay/token') {
+        final raw = await utf8.decoder.bind(request).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        tokenBodies.add(body);
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode(tokenReply(body, 'access-${tokenBodies.length}')),
+        );
+        await request.response.close();
+        return;
+      }
+      if (request.uri.path == '/relay/devices/d-1/connect') {
+        final auth = request.headers.value(HttpHeaders.authorizationHeader);
+        authHeaders.add(auth);
+        request.response.headers.contentType = ContentType.json;
+        if (auth == 'Bearer access-1') {
+          request.response.statusCode = 401;
+          request.response.write(
+            jsonEncode(<String, Object?>{'code': 'auth_failed'}),
+          );
+        } else {
+          request.response.write(
+            jsonEncode(<String, Object?>{
+              'device_id': 'd-1',
+              'device_name': '书房电脑',
+              'phone_id': 'p-1',
+              'phone_label': '',
+              'scopes': <String>['remote.view'],
+              'paired_at': '2026-02-03T04:05:06Z',
+            }),
+          );
+        }
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = 404;
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final httpClient = HttpClient();
+    addTearDown(() => httpClient.close(force: true));
+    final baseUri = Uri.parse('http://127.0.0.1:${server.port}');
+    final tokens = RelayTokenClient(baseUri: baseUri);
+    addTearDown(tokens.close);
+    final store = RemoteTicketStore(store: InMemoryRelayKeyValueStore());
+    final phoneId = await store.phoneDeviceId();
+    final api = RemoteDevicesApi(
+      tokens: tokens,
+      store: store,
+      uuid: const Uuid(),
+      httpClient: httpClient,
+      platformToken: () async => 'pt-1',
+    );
+    addTearDown(api.close);
+
+    final receipt = await api.connect('d-1');
+
+    expect(receipt.deviceId, 'd-1');
+    expect(authHeaders, <String?>['Bearer access-1', 'Bearer access-2']);
+    expect(tokenBodies, hasLength(2));
+    expect(tokenBodies.every((b) => b['role'] == 'phone'), isTrue);
+    expect(store.load(phoneId, role: 'phone')?.accessToken, 'access-2');
+  });
+
+  test('list parses remote_enabled (default true) and last_seen_at', () async {
+    final server = await startServer((request) async {
+      if (request.uri.path == '/relay/token') {
+        final raw = await utf8.decoder.bind(request).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(jsonEncode(tokenReply(body, 'access-1')));
+        await request.response.close();
+        return;
+      }
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode(<String, Object?>{
+          'devices': <Map<String, Object?>>[
+            <String, Object?>{
+              'device_id': 'd-1',
+              'name': '书房电脑',
+              'platform': 'windows',
+              'online': false,
+              'pod': null,
+              'created_at': '2026-01-02T03:04:05Z',
+              'remote_enabled': false,
+              'last_seen_at': '2026-01-05T06:07:08Z',
+            },
+            <String, Object?>{
+              'device_id': 'd-2',
+              'name': '老中继设备',
+              'platform': 'windows',
+              'online': false,
+              'pod': null,
+              'created_at': '2026-01-02T03:04:05Z',
+            },
+          ],
+        }),
+      );
+      await request.response.close();
+    });
+    addTearDown(() => server.close(force: true));
+
+    final httpClient = HttpClient();
+    addTearDown(() => httpClient.close(force: true));
+    final baseUri = Uri.parse('http://127.0.0.1:${server.port}');
+    final tokens = RelayTokenClient(baseUri: baseUri);
+    addTearDown(tokens.close);
+    final store = RemoteTicketStore(store: InMemoryRelayKeyValueStore());
+    await store.phoneDeviceId();
+    final api = RemoteDevicesApi(
+      tokens: tokens,
+      store: store,
+      uuid: const Uuid(),
+      httpClient: httpClient,
+      platformToken: () async => 'pt-1',
+    );
+    addTearDown(api.close);
+
+    final devices = await api.list();
+    expect(devices, hasLength(2));
+    expect(devices[0].remoteEnabled, isFalse);
+    expect(devices[0].lastSeenAt, DateTime.utc(2026, 1, 5, 6, 7, 8));
+    expect(devices[1].remoteEnabled, isTrue);
+    expect(devices[1].lastSeenAt, isNull);
+  });
 }

@@ -99,6 +99,7 @@ class ChatInputSection extends StatelessWidget {
     this.conversationId,
     this.sendButtonTooltip,
     this.backgroundImageActive = false,
+    this.statusBanner,
   });
 
   final GlobalKey inputBarKey;
@@ -167,6 +168,11 @@ class ChatInputSection extends StatelessWidget {
   final bool chatModelIsConversationOverride;
   final String? sendButtonTooltip;
   final bool backgroundImageActive;
+
+  /// Optional strip rendered directly above the input bar (v2 §6.3): the
+  /// remote connection status (`RemoteStatusStrip`), which collapses to
+  /// zero height in local mode and while the computer is online.
+  final Widget? statusBanner;
 
   @override
   Widget build(BuildContext context) {
@@ -340,6 +346,7 @@ class ChatInputSection extends StatelessWidget {
           ),
           child: PersonaChip(conversationId: conversationId),
         ),
+        if (statusBanner != null) statusBanner!,
         Flexible(child: bar),
       ],
     );

@@ -18737,16 +18737,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteTitle => '遥控电脑';
 
   @override
-  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 ThinkBuddy，回答会边生成边回传到这里。';
+  String get remoteSectionSubtitle => '同一账号下的电脑开启「允许移动设备远程连接」后，可在这里一键连接并从手机对话。';
 
   @override
-  String get remoteDevicesEmptyTitle => '还没有配对过电脑';
+  String get remoteDevicesEmptyTitle => '还没有可连接的电脑';
 
   @override
-  String get remoteDevicesEmptyBody => '先在电脑上启动中继，再输入它显示的 6 位配对码。';
+  String get remoteDevicesEmptyBody =>
+      '在电脑端开启「允许移动设备远程连接」后，同一账号的电脑会出现在这里，点一下即可连接。';
 
   @override
-  String get remoteAddDesktop => '添加电脑';
+  String get remoteAddDesktop => '连接新电脑';
 
   @override
   String get remotePairingTitle => '配对电脑';
@@ -18791,7 +18792,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
 
   @override
-  String get remoteStatusRepair => '这台电脑已解除与本机的配对，请重新配对。';
+  String get remoteStatusRepair => '已从这台电脑移除，可重新连接';
 
   @override
   String get remoteStatusFailed => '连接失败';
@@ -18994,6 +18995,69 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteChatToolReadFile => '读取文件';
+
+  @override
+  String get remoteDeviceLocal => '本机对话';
+
+  @override
+  String get remoteDeviceSheetTitle => '切换设备';
+
+  @override
+  String get remoteDeviceUseLocal => '改用本机';
+
+  @override
+  String get remoteDeviceRetryConnect => '重试连接';
+
+  @override
+  String get remoteDeviceConnect => '连接';
+
+  @override
+  String get remoteDeviceConnecting => '连接中';
+
+  @override
+  String get remoteDeviceDisabledNote => '电脑未开启远程连接';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return '最后在线：$time';
+  }
+
+  @override
+  String get remoteDeviceManage => '管理设备';
+
+  @override
+  String get remoteDeviceRefresh => '刷新';
+
+  @override
+  String get remoteDeviceClose => '关闭';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return '正在连接 $name…';
+  }
+
+  @override
+  String get remoteStateConnectingHint => '连接中，稍候即可发送';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name 已离线，重连后可继续发送';
+  }
+
+  @override
+  String get remoteStateOfflineHint => '电脑离线，重连后可发送';
+
+  @override
+  String get remoteStateReconnectingStrip => '连接已断开，正在重连…';
+
+  @override
+  String get remoteStateReconnectingHint => '正在重连…';
+
+  @override
+  String get remoteStateFailedHint => '连接失败，请重试或改用本机';
+
+  @override
+  String get remoteSwitchedToLocal => '已切换到本机对话';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -37606,16 +37670,17 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get remoteTitle => '遥控电脑';
 
   @override
-  String get remoteSectionSubtitle => '用这台手机驱动你自己电脑上的 ThinkBuddy，回答会边生成边回传到这里。';
+  String get remoteSectionSubtitle => '同一账号下的电脑开启「允许移动设备远程连接」后，可在这里一键连接并从手机对话。';
 
   @override
-  String get remoteDevicesEmptyTitle => '还没有配对过电脑';
+  String get remoteDevicesEmptyTitle => '还没有可连接的电脑';
 
   @override
-  String get remoteDevicesEmptyBody => '先在电脑上启动中继，再输入它显示的 6 位配对码。';
+  String get remoteDevicesEmptyBody =>
+      '在电脑端开启「允许移动设备远程连接」后，同一账号的电脑会出现在这里，点一下即可连接。';
 
   @override
-  String get remoteAddDesktop => '添加电脑';
+  String get remoteAddDesktop => '连接新电脑';
 
   @override
   String get remotePairingTitle => '配对电脑';
@@ -37660,7 +37725,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get remoteStatusBlocked => '这台电脑的手机位已满（最多 4 台），请先在电脑上退出其他手机。';
 
   @override
-  String get remoteStatusRepair => '这台电脑已解除与本机的配对，请重新配对。';
+  String get remoteStatusRepair => '已从这台电脑移除，可重新连接';
 
   @override
   String get remoteStatusFailed => '连接失败';
@@ -37863,6 +37928,69 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get remoteChatToolReadFile => '读取文件';
+
+  @override
+  String get remoteDeviceLocal => '本机对话';
+
+  @override
+  String get remoteDeviceSheetTitle => '切换设备';
+
+  @override
+  String get remoteDeviceUseLocal => '改用本机';
+
+  @override
+  String get remoteDeviceRetryConnect => '重试连接';
+
+  @override
+  String get remoteDeviceConnect => '连接';
+
+  @override
+  String get remoteDeviceConnecting => '连接中';
+
+  @override
+  String get remoteDeviceDisabledNote => '电脑未开启远程连接';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return '最后在线：$time';
+  }
+
+  @override
+  String get remoteDeviceManage => '管理设备';
+
+  @override
+  String get remoteDeviceRefresh => '刷新';
+
+  @override
+  String get remoteDeviceClose => '关闭';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return '正在连接 $name…';
+  }
+
+  @override
+  String get remoteStateConnectingHint => '连接中，稍候即可发送';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name 已离线，重连后可继续发送';
+  }
+
+  @override
+  String get remoteStateOfflineHint => '电脑离线，重连后可发送';
+
+  @override
+  String get remoteStateReconnectingStrip => '连接已断开，正在重连…';
+
+  @override
+  String get remoteStateReconnectingHint => '正在重连…';
+
+  @override
+  String get remoteStateFailedHint => '连接失败，请重试或改用本机';
+
+  @override
+  String get remoteSwitchedToLocal => '已切换到本机对话';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -56543,16 +56671,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remoteTitle => '遙控電腦';
 
   @override
-  String get remoteSectionSubtitle => '用這台手機驅動你自己電腦上的 ThinkBuddy，回答會邊產生邊回傳到這裡。';
+  String get remoteSectionSubtitle => '同一帳號下的電腦開啟「允許行動裝置遠端連線」後，可在這裡一鍵連線並從手機對話。';
 
   @override
-  String get remoteDevicesEmptyTitle => '還沒有配對過電腦';
+  String get remoteDevicesEmptyTitle => '還沒有可連線的電腦';
 
   @override
-  String get remoteDevicesEmptyBody => '先在電腦上啟動中繼，再輸入它顯示的 6 位配對碼。';
+  String get remoteDevicesEmptyBody =>
+      '在電腦端開啟「允許行動裝置遠端連線」後，同一帳號的電腦會出現在這裡，點一下即可連線。';
 
   @override
-  String get remoteAddDesktop => '新增電腦';
+  String get remoteAddDesktop => '連線新電腦';
 
   @override
   String get remotePairingTitle => '配對電腦';
@@ -56597,7 +56726,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get remoteStatusBlocked => '這台電腦的手機位已滿（最多 4 台），請先在電腦上登出其他手機。';
 
   @override
-  String get remoteStatusRepair => '這台電腦已解除與本機的配對，請重新配對。';
+  String get remoteStatusRepair => '已從這台電腦移除，可重新連線';
 
   @override
   String get remoteStatusFailed => '連線失敗';
@@ -56800,4 +56929,67 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get remoteChatToolReadFile => '讀取檔案';
+
+  @override
+  String get remoteDeviceLocal => '本機對話';
+
+  @override
+  String get remoteDeviceSheetTitle => '切換裝置';
+
+  @override
+  String get remoteDeviceUseLocal => '改用本機';
+
+  @override
+  String get remoteDeviceRetryConnect => '重試連線';
+
+  @override
+  String get remoteDeviceConnect => '連線';
+
+  @override
+  String get remoteDeviceConnecting => '連線中';
+
+  @override
+  String get remoteDeviceDisabledNote => '電腦未開啟遠端連線';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return '最後上線：$time';
+  }
+
+  @override
+  String get remoteDeviceManage => '管理裝置';
+
+  @override
+  String get remoteDeviceRefresh => '重新整理';
+
+  @override
+  String get remoteDeviceClose => '關閉';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return '正在連線 $name…';
+  }
+
+  @override
+  String get remoteStateConnectingHint => '連線中，稍候即可傳送';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name 已離線，重新連線後可繼續傳送';
+  }
+
+  @override
+  String get remoteStateOfflineHint => '電腦離線，重新連線後可傳送';
+
+  @override
+  String get remoteStateReconnectingStrip => '連線已中斷，正在重新連線…';
+
+  @override
+  String get remoteStateReconnectingHint => '正在重新連線…';
+
+  @override
+  String get remoteStateFailedHint => '連線失敗，請重試或改用本機';
+
+  @override
+  String get remoteSwitchedToLocal => '已切換到本機對話';
 }

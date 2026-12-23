@@ -17,8 +17,10 @@ class RelayEndpoints {
   const RelayEndpoints._();
 
   static const String tokenPath = '/relay/token';
-  static const String pairingVerifyPath = '/relay/pairing/verify';
   static const String devicesPath = '/relay/devices';
+
+  /// `POST /relay/devices/{id}/connect` — v2 免配对码一键连接。
+  static const String connectSuffix = '/connect';
 
   /// File tunnel. The target device still comes from the bearer ticket, never
   /// a param; `d` is only the Ingress consistent-hash key (the relay hashes
@@ -42,10 +44,11 @@ class RelayEndpoints {
 
   static Uri tokenUri(Uri base) => base.replace(path: tokenPath);
 
-  static Uri pairingVerifyUri(Uri base) =>
-      base.replace(path: pairingVerifyPath);
-
   static Uri devicesUri(Uri base) => base.replace(path: devicesPath);
+
+  static Uri connectUri(Uri base, String desktopDeviceId) => base.replace(
+    path: '$devicesPath/${Uri.encodeComponent(desktopDeviceId)}$connectSuffix',
+  );
 
   /// `GET /relay/http?d=<desktopDeviceId>`.
   ///
@@ -60,27 +63,35 @@ class RelayEndpoints {
   );
 }
 
-/// A verified pairing, as returned by `POST /relay/pairing/verify`.
-class PairingReceipt {
-  const PairingReceipt({
+/// A one-tap connection, as returned by `POST /relay/devices/{id}/connect`.
+///
+/// v2 replaces the 6-digit code: the relay decides from the account + the
+/// desktop's `remote_enabled` switch, and echoes the desktop name so the
+/// caller does not need an extra `GET /relay/devices` round-trip.
+class ConnectReceipt {
+  const ConnectReceipt({
     required this.deviceId,
+    required this.deviceName,
     required this.phoneId,
     required this.phoneLabel,
     required this.scopes,
-    required this.createdAt,
+    required this.pairedAt,
   });
 
   /// The desktop's device id — the value to pass as `d=` when dialling.
   final String deviceId;
+
+  /// Desktop display name (`relay_device.name`, may be empty).
+  final String deviceName;
+
   final String phoneId;
   final String phoneLabel;
 
-  /// `["remote.view","remote.answer",…]`. An empty list means "paired but no
-  /// permission"; the desktop is required to reject such a caller.
+  /// `["remote.view","remote.answer",…]`.
   final List<String> scopes;
 
-  /// First time this pair was created — not "last seen".
-  final DateTime createdAt;
+  /// First time this pair was created — preserved across repeat connects.
+  final DateTime pairedAt;
 
   bool get canAnswer => scopes.contains('remote.answer');
   bool get canView => scopes.contains('remote.view');
@@ -287,35 +298,42 @@ class RelayTokenClient {
     );
   }
 
-  /// `POST /relay/pairing/verify` — needs a ticket scoped to *this phone*.
-  Future<PairingReceipt> verifyPairing({
+  /// `POST /relay/devices/{id}/connect` — needs a ticket scoped to *this phone*.
+  ///
+  /// The target desktop id is a path segment, never a body field: the ticket
+  /// identifies the account and the phone, the path names the computer.
+  Future<ConnectReceipt> connectWithoutCode({
     required String accessToken,
-    required String code,
-    required String phoneLabel,
+    required String deviceId,
+    String phoneLabel = '',
   }) async {
+    final label = phoneLabel.trim();
     final json = await _postWithRetry(
-      RelayEndpoints.pairingVerifyUri(_baseUri),
+      RelayEndpoints.connectUri(_baseUri, deviceId),
       accessToken: accessToken,
-      body: <String, Object?>{'code': code, 'phone_label': phoneLabel},
+      body: <String, Object?>{if (label.isNotEmpty) 'phone_label': label},
     );
-    final deviceId = json['device_id'];
-    if (deviceId is! String || deviceId.isEmpty) {
+    final connectedId = json['device_id'];
+    if (connectedId is! String || connectedId.isEmpty) {
       throw const RelayHttpException(
         statusCode: 200,
         code: 'malformed_response',
-        message: 'pairing/verify returned no device_id',
+        message: 'devices/connect returned no device_id',
       );
     }
-    return PairingReceipt(
-      deviceId: deviceId,
+    return ConnectReceipt(
+      deviceId: connectedId,
+      deviceName: json['device_name'] is String
+          ? json['device_name'] as String
+          : '',
       phoneId: json['phone_id'] is String ? json['phone_id'] as String : '',
       phoneLabel: json['phone_label'] is String
           ? json['phone_label'] as String
-          : phoneLabel,
+          : label,
       scopes: (json['scopes'] as List<Object?>? ?? const <Object?>[])
           .whereType<String>()
           .toList(growable: false),
-      createdAt: _parseIso(json['created_at']),
+      pairedAt: _parseIso(json['paired_at'] ?? json['created_at']),
     );
   }
 

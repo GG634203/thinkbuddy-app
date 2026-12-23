@@ -11,6 +11,7 @@ import '../../../core/models/conversation.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../home/controllers/chat_actions.dart';
+import '../../remote/remote_conversation_store.dart';
 import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 class ChatHistoryPage extends StatefulWidget {
@@ -328,6 +329,44 @@ class _ChatHistoryPageState extends State<ChatHistoryPage>
   }
 }
 
+/// Small `💻 {deviceName}` label on a history row bound to a computer (v2 §4.5).
+class _RemoteDeviceTag extends StatelessWidget {
+  const _RemoteDeviceTag({required this.conversation});
+
+  final Conversation conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final raw = conversation.extras[RemoteConversationStore.deviceNameKey];
+    final name = raw is String ? raw.trim() : '';
+    final l10n = AppLocalizations.of(context)!;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Lucide.Monitor, size: 11, color: cs.onSurfaceVariant),
+          const SizedBox(width: 3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 88),
+            child: Text(
+              name.isEmpty ? l10n.remoteTitle : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ConversationCard extends StatelessWidget {
   const _ConversationCard({required this.conversation, this.onTap});
   final Conversation conversation;
@@ -376,14 +415,26 @@ class _ConversationCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        conversation.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: AppFontWeights.semibold,
-                        ),
+                      Row(
+                        children: [
+                          if (RemoteConversationStore.isRemoteConversation(
+                            conversation,
+                          )) ...[
+                            _RemoteDeviceTag(conversation: conversation),
+                            const SizedBox(width: 6),
+                          ],
+                          Expanded(
+                            child: Text(
+                              conversation.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: AppFontWeights.semibold,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Row(

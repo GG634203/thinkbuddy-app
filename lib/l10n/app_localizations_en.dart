@@ -19882,17 +19882,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.';
+      'Computers signed in to the same account with remote access enabled can be connected here with one tap.';
 
   @override
-  String get remoteDevicesEmptyTitle => 'No paired computers';
+  String get remoteDevicesEmptyTitle => 'No computers to connect yet';
 
   @override
   String get remoteDevicesEmptyBody =>
-      'Start the relay on your computer, then enter the 6-digit code it shows.';
+      'Turn on \"Allow remote connections from mobile devices\" on your computer, then devices signed in to the same account appear here. Tap to connect.';
 
   @override
-  String get remoteAddDesktop => 'Add computer';
+  String get remoteAddDesktop => 'Connect a computer';
 
   @override
   String get remotePairingTitle => 'Pair a computer';
@@ -19940,7 +19940,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'This computer removed the pairing with this phone. Pair it again.';
+      'This computer removed this phone. Reconnect to continue.';
 
   @override
   String get remoteStatusFailed => 'Connection failed';
@@ -20150,4 +20150,70 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remoteChatToolReadFile => 'Read file';
+
+  @override
+  String get remoteDeviceLocal => 'Chat on this phone';
+
+  @override
+  String get remoteDeviceSheetTitle => 'Switch device';
+
+  @override
+  String get remoteDeviceUseLocal => 'Use this phone';
+
+  @override
+  String get remoteDeviceRetryConnect => 'Retry connection';
+
+  @override
+  String get remoteDeviceConnect => 'Connect';
+
+  @override
+  String get remoteDeviceConnecting => 'Connecting';
+
+  @override
+  String get remoteDeviceDisabledNote =>
+      'Remote connections are off on this computer';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return 'Last seen: $time';
+  }
+
+  @override
+  String get remoteDeviceManage => 'Manage devices';
+
+  @override
+  String get remoteDeviceRefresh => 'Refresh';
+
+  @override
+  String get remoteDeviceClose => 'Close';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return 'Connecting to $name…';
+  }
+
+  @override
+  String get remoteStateConnectingHint =>
+      'Connecting — you can send in a moment';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name is offline. Reconnect to keep sending';
+  }
+
+  @override
+  String get remoteStateOfflineHint => 'Computer offline — reconnect to send';
+
+  @override
+  String get remoteStateReconnectingStrip => 'Connection lost, reconnecting…';
+
+  @override
+  String get remoteStateReconnectingHint => 'Reconnecting…';
+
+  @override
+  String get remoteStateFailedHint =>
+      'Connection failed. Retry or use this phone';
+
+  @override
+  String get remoteSwitchedToLocal => 'Switched to this phone';
 }

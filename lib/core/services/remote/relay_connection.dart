@@ -44,8 +44,13 @@ enum RelayCloseAction {
   stop,
 
   /// `4003`: the pairing is gone. Do not reconnect and do not mint a new
-  /// ticket — the user has to pair again.
+  /// ticket — the user has to reconnect.
   stopAndRepairPairing,
+
+  /// `4004`: the desktop's 「允许移动设备远程连接」 switch is off. The pair
+  /// itself is intact: do not reconnect, do not clear the pairing, and let the
+  /// UI explain "电脑未开启远程连接".
+  stopAndMarkRemoteDisabled,
 
   /// `4029`: this desktop already has its maximum number of phones. Nothing
   /// may be sent, or the relay access log shows requests we promised not to
@@ -68,6 +73,7 @@ class RelayClosePolicy {
     1009 => RelayCloseAction.stop,
     4001 => RelayCloseAction.stop,
     4003 => RelayCloseAction.stopAndRepairPairing,
+    4004 => RelayCloseAction.stopAndMarkRemoteDisabled,
     4029 => RelayCloseAction.block,
     // 1006 is what the local side reports when the network vanishes (airplane
     // mode, Wi-Fi handover). That is exactly the case M1 must resume from.
@@ -212,6 +218,7 @@ class RelayConnection {
   String? _openingDeviceId;
   bool _blocked = false;
   bool _pairingRevoked = false;
+  bool _remoteDisabled = false;
   bool _disposed = false;
 
   /// Epoch seconds of the newest `relay.presence` applied to the current
@@ -241,9 +248,14 @@ class RelayConnection {
   /// True after `4029`. While blocked, no dial, no ticket exchange, no retry.
   bool get isBlocked => _blocked;
 
-  /// True after `4003`: the pairing no longer exists, so the user must pair
-  /// again before any reconnect makes sense.
+  /// True after `4003`: the pairing no longer exists, so the user must
+  /// reconnect before any reconnect makes sense.
   bool get isPairingRevoked => _pairingRevoked;
+
+  /// True after `4004` (or `relay.error{code:"remote_disabled"}`): the desktop
+  /// has remote connections switched off. The pair is intact; only the user
+  /// (or the desktop switching it back on) can unblock it.
+  bool get isRemoteDisabled => _remoteDisabled;
 
   /// Dials [deviceId]. Safe to call repeatedly: an attempt already in flight
   /// wins, and a blocked connection refuses silently.
@@ -262,17 +274,61 @@ class RelayConnection {
       log?.call('relay: connect ignored, pairing revoked (4003)');
       return;
     }
+    if (_remoteDisabled) {
+      log?.call('relay: connect ignored, remote disabled (4004)');
+      return;
+    }
     _deviceId = deviceId;
     await _open();
   }
 
-  /// Clears [isPairingRevoked]. Called when the user pairs again or unpairs —
+  /// Clears [isPairingRevoked]. Called when the user reconnects or unpairs —
   /// never by [connect].
   void clearPairingRevoked() {
     if (!_pairingRevoked) return;
     _pairingRevoked = false;
     _attempt = 0;
     log?.call('relay: pairing-revoked flag cleared');
+  }
+
+  /// Clears [isRemoteDisabled]. Called when the desktop's switch is observed
+  /// on again (retry after a device refresh) or after a fresh one-tap connect.
+  void clearRemoteDisabled() {
+    if (!_remoteDisabled) return;
+    _remoteDisabled = false;
+    _attempt = 0;
+    log?.call('relay: remote-disabled flag cleared');
+  }
+
+  /// Marks remote connections as disabled without needing a `4004` close
+  /// frame, e.g. when the relay sends `relay.error{code:"remote_disabled"}`.
+  /// Same terminal shape as [markPairingRevoked]: idle, no retry timer, and
+  /// `connect()` stays a network no-op until [clearRemoteDisabled].
+  void markRemoteDisabled() {
+    if (_remoteDisabled && _state == RemoteConnState.idle && _socket == null) {
+      return;
+    }
+    _remoteDisabled = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _helloTimer?.cancel();
+    _helloTimer = null;
+    _generation++;
+    _openAttempt++;
+    _opening = false;
+    _openingDeviceId = null;
+    final socket = _socket;
+    final messages = _messages;
+    _socket = null;
+    _messages = null;
+    if (messages != null) {
+      unawaited(messages.cancel().catchError((Object _) {}));
+    }
+    if (socket != null) {
+      unawaited(_closeRevokedSocket(socket));
+    }
+    if (_state != RemoteConnState.idle) _setState(RemoteConnState.idle);
+    log?.call('relay: remote-disabled flag set');
   }
 
   /// Marks the pairing as revoked without needing a `4003` close frame, e.g.
@@ -392,7 +448,10 @@ class RelayConnection {
 
   Future<void> _open() async {
     final deviceId = _deviceId;
-    if (_disposed || _blocked || _pairingRevoked || deviceId == null) return;
+    if (_disposed || _blocked || _pairingRevoked || _remoteDisabled) {
+      return;
+    }
+    if (deviceId == null) return;
     // A duplicate dial for the desktop already being opened is a no-op. A
     // *different* desktop must supersede the in-flight attempt instead, so a
     // switch is never swallowed by the old attempt's `_opening` flag.
@@ -525,6 +584,9 @@ class RelayConnection {
           // `_onFrame` has already torn the socket down.)
           log?.call('relay: pairing revoked (relay.error)');
           markPairingRevoked();
+        } else if (control.code == 'remote_disabled') {
+          log?.call('relay: remote disabled (relay.error)');
+          markRemoteDisabled();
         } else if (_state == RemoteConnState.transportOpen) {
           // A relay.error before hello is one of the documented ways to never
           // get a hello; waiting for the timeout would add 5s to the failure.
@@ -586,6 +648,8 @@ class RelayConnection {
         // Same terminal state as a `pairing_revoked` error frame: revoked,
         // idle, no retry timer.
         markPairingRevoked();
+      case RelayCloseAction.stopAndMarkRemoteDisabled:
+        markRemoteDisabled();
       case RelayCloseAction.block:
         _blocked = true;
         _reconnectTimer?.cancel();
@@ -599,7 +663,7 @@ class RelayConnection {
     required bool extended,
     String? reason,
   }) {
-    if (_disposed || _blocked || _pairingRevoked) return;
+    if (_disposed || _blocked || _pairingRevoked || _remoteDisabled) return;
     _setState(failedState);
     // Keeps [failedState] visible while the timer runs: the retry is pending,
     // but the user-facing fact is "this attempt failed", not "waiting".
@@ -607,7 +671,7 @@ class RelayConnection {
   }
 
   void _scheduleRetry({required bool extended, RemoteConnState? nextState}) {
-    if (_disposed || _blocked || _pairingRevoked) return;
+    if (_disposed || _blocked || _pairingRevoked || _remoteDisabled) return;
     _reconnectTimer?.cancel();
     final delay = backoff.delayForAttempt(_attempt, extended: extended);
     _attempt++;

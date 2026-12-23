@@ -58,6 +58,8 @@ import '../../chat/widgets/context_operation_actions.dart';
 import '../../../core/models/context_operation.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
 import '../../chat/widgets/message_edit_sheet.dart';
+import '../../remote/pages/remote_chat_page.dart';
+import '../../remote/remote_conversation_store.dart';
 import '../../chat/widgets/message_more_sheet.dart';
 import '../../chat/widgets/message_export_sheet.dart';
 import '../../../desktop/message_edit_dialog.dart';
@@ -1481,6 +1483,9 @@ class HomePageController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Conversation id of the remote conversation to restore after launch.
+  String? _pendingRemoteRestoreId;
+
   Future<void> initChat() async {
     final prefs = _context.read<SettingsProvider>();
     final assistantProvider = _context.read<AssistantProvider>();
@@ -1491,8 +1496,21 @@ class HomePageController extends ChangeNotifier {
         await _createNewConversation();
       } else {
         final conversations = _chatService.getAllConversations();
-        if (conversations.isNotEmpty) {
-          final recent = conversations.first;
+        // v2 §4.5 启动恢复: the most recent row bound to a computer is not
+        // loaded into the local chat surface — Home restores a local row
+        // underneath and the remote conversation opens on top after the
+        // first frame.
+        if (conversations.isNotEmpty &&
+            RemoteConversationStore.isRemoteConversation(
+              conversations.first,
+            )) {
+          _pendingRemoteRestoreId = conversations.first.id;
+        }
+        final localConversations = conversations
+            .where((c) => !RemoteConversationStore.isRemoteConversation(c))
+            .toList(growable: false);
+        if (localConversations.isNotEmpty) {
+          final recent = localConversations.first;
           _chatService.setCurrentConversation(recent.id);
           // Assistant restore and window load are independent; the message
           // list already tolerates a one-frame missing-assistant fallback.
@@ -1526,6 +1544,21 @@ class HomePageController extends ChangeNotifier {
       }
       await _activateComposerDraft();
       _chatInitialized = true;
+      final restoreRemoteId = _pendingRemoteRestoreId;
+      _pendingRemoteRestoreId = null;
+      if (restoreRemoteId != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_context.mounted) return;
+          unawaited(
+            Navigator.of(_context).push<void>(
+              MaterialPageRoute(
+                builder: (_) =>
+                    RemoteChatPage(conversationId: restoreRemoteId),
+              ),
+            ),
+          );
+        });
+      }
       if (ScheduledTasksService.supported) {
         if (ScheduledTasksService.instance.isIOS) {
           final binding = _scheduledPreparation =

@@ -21,6 +21,9 @@ import '../../chat/widgets/frosted/chat_frosted_backdrop.dart';
 import '../../chat/widgets/chat_assistant_background.dart';
 import '../widgets/assistant_avatar.dart';
 import '../widgets/assistant_entry_actions.dart';
+import '../../remote/controllers/remote_controller.dart';
+import '../../remote/remote_navigation.dart';
+import '../../remote/widgets/remote_device_capsule.dart';
 import 'package:Kelivo/theme/app_font_weights.dart';
 
 /// Mobile layout scaffold for the home page
@@ -145,6 +148,10 @@ class HomeMobileScaffold extends StatelessWidget {
     final useNewAssistantAvatarUx = context
         .watch<SettingsProvider>()
         .useNewAssistantAvatarUx;
+    // v2 §6.3: the device capsule sits first in the AppBar actions. Nullable
+    // lookup so widget tests that pump Home without RemoteController keep
+    // working (the capsule is simply absent there).
+    final remoteController = context.watch<RemoteController?>();
     final conversationTitle = ConversationTitleBuilder(
       conversationId: conversationId,
       isTemporary: temporaryConversationEnabled,
@@ -259,6 +266,13 @@ class HomeMobileScaffold extends StatelessWidget {
               ],
             ),
       actions: [
+        if (remoteController != null) ...[
+          RemoteDeviceCapsule(
+            deviceId: null,
+            onTap: () => showRemoteDeviceSheet(context),
+          ),
+          const SizedBox(width: 2),
+        ],
         IosIconButton(
           size: 20,
           minSize: 44,

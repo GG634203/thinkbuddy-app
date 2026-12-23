@@ -20236,17 +20236,17 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'Запускайте ThinkBuddy на своём компьютере с этого телефона. Ответ приходит сюда по мере генерации.';
+      'Компьютеры того же аккаунта с включённым удалённым доступом можно подключить здесь в одно касание.';
 
   @override
-  String get remoteDevicesEmptyTitle => 'Нет подключённых компьютеров';
+  String get remoteDevicesEmptyTitle => 'Пока нет компьютеров для подключения';
 
   @override
   String get remoteDevicesEmptyBody =>
-      'Запустите релей на компьютере и введите 6-значный код, который он покажет.';
+      'Включите на компьютере «Разрешить удалённые подключения с мобильных устройств» — компьютеры того же аккаунта появятся здесь. Нажмите, чтобы подключиться.';
 
   @override
-  String get remoteAddDesktop => 'Добавить компьютер';
+  String get remoteAddDesktop => 'Подключить компьютер';
 
   @override
   String get remotePairingTitle => 'Подключить компьютер';
@@ -20294,7 +20294,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'Этот компьютер отменил сопряжение с этим телефоном. Подключите его заново.';
+      'Этот компьютер удалил это устройство. Подключитесь снова.';
 
   @override
   String get remoteStatusFailed => 'Не удалось подключиться';
@@ -20502,4 +20502,72 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteChatToolReadFile => 'Чтение файла';
+
+  @override
+  String get remoteDeviceLocal => 'Чат на этом телефоне';
+
+  @override
+  String get remoteDeviceSheetTitle => 'Сменить устройство';
+
+  @override
+  String get remoteDeviceUseLocal => 'Использовать этот телефон';
+
+  @override
+  String get remoteDeviceRetryConnect => 'Повторить подключение';
+
+  @override
+  String get remoteDeviceConnect => 'Подключиться';
+
+  @override
+  String get remoteDeviceConnecting => 'Подключение';
+
+  @override
+  String get remoteDeviceDisabledNote =>
+      'Удалённые подключения отключены на этом компьютере';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return 'Последний раз в сети: $time';
+  }
+
+  @override
+  String get remoteDeviceManage => 'Управление устройствами';
+
+  @override
+  String get remoteDeviceRefresh => 'Обновить';
+
+  @override
+  String get remoteDeviceClose => 'Закрыть';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return 'Подключение к $name…';
+  }
+
+  @override
+  String get remoteStateConnectingHint =>
+      'Подключение — можно отправлять через мгновение';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name не в сети. Переподключитесь, чтобы продолжить';
+  }
+
+  @override
+  String get remoteStateOfflineHint =>
+      'Компьютер не в сети — переподключитесь для отправки';
+
+  @override
+  String get remoteStateReconnectingStrip =>
+      'Соединение потеряно, переподключение…';
+
+  @override
+  String get remoteStateReconnectingHint => 'Переподключение…';
+
+  @override
+  String get remoteStateFailedHint =>
+      'Ошибка подключения. Повторите или используйте этот телефон';
+
+  @override
+  String get remoteSwitchedToLocal => 'Переключено на этот телефон';
 }

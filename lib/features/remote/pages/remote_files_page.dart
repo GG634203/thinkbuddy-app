@@ -17,7 +17,6 @@ import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
 import '../remote_file_download.dart';
-import 'remote_pairing_page.dart';
 
 /// Bytes of a text file kept in memory for preview (the contract's 64 KiB).
 const int remotePreviewBytes = 64 * 1024;
@@ -54,9 +53,17 @@ Future<RemoteFileHandle> openRemotePreviewHandle(
 /// ordinary HTTP. This page lists directories, previews text/images, and
 /// streams downloads to `remote_downloads/<deviceId>/<fileName>`.
 class RemoteFilesPage extends StatefulWidget {
-  const RemoteFilesPage({super.key, required this.desktop});
+  const RemoteFilesPage({super.key, this.desktop, this.deviceId})
+    : assert(desktop != null || deviceId != null);
 
-  final PairedDesktop desktop;
+  /// Legacy device row (may be null when the chat page was opened by
+  /// conversation scope and only the device id is known).
+  final PairedDesktop? desktop;
+
+  /// v2 conversation-scoped entry: the desktop the files belong to.
+  final String? deviceId;
+
+  String get resolvedDeviceId => deviceId ?? desktop!.deviceId;
 
   @override
   State<RemoteFilesPage> createState() => _RemoteFilesPageState();
@@ -107,7 +114,7 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
     RemoteFileTunnelClient? client;
     try {
       client = await session.enterFileBrowsing(
-        deviceId: widget.desktop.deviceId,
+        deviceId: widget.resolvedDeviceId,
       );
     } on RelayHttpException catch (_) {
       if (mounted) {
@@ -271,14 +278,13 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
     }
   }
 
-  Future<void> _repairPairing() async {
+  /// 4003 (`pairing_revoked`): v2 has no pairing-code form. Ask the
+  /// controller to reconnect (one-tap `connect` when the pair was removed),
+  /// then go back to the chat page which shows the六态 status strip.
+  Future<void> _reconnect() async {
     final controller = context.read<RemoteController>();
-    final desktop = await Navigator.of(context).push<PairedDesktop>(
-      MaterialPageRoute(builder: (_) => const RemotePairingPage()),
-    );
-    if (!mounted || desktop == null) return;
-    unawaited(controller.open(desktop));
     Navigator.of(context).maybePop();
+    await controller.retry();
   }
 
   Future<File?> _downloadToTemp(RemoteFileHandle handle, String fileName) async {
@@ -329,7 +335,7 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
     });
     try {
       final target = await remoteDownloadTargetFile(
-        deviceId: widget.desktop.deviceId,
+        deviceId: widget.resolvedDeviceId,
         fileName: fileName,
       );
       await client.download(
@@ -444,10 +450,10 @@ class _RemoteFilesPageState extends State<RemoteFilesPage> {
               text: remoteFileFailureMessage(l10n, failure),
               tone: _FilesBannerTone.error,
               actionLabel: failure == RemoteFileTunnelFailure.pairingRevoked
-                  ? l10n.remoteRepairAction
+                  ? l10n.remoteDeviceRetryConnect
                   : null,
               onAction: failure == RemoteFileTunnelFailure.pairingRevoked
-                  ? () => unawaited(_repairPairing())
+                  ? () => unawaited(_reconnect())
                   : null,
             ),
           if (_savedName != null)

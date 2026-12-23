@@ -25,6 +25,8 @@ class RemoteDeviceSummary {
     required this.online,
     required this.pod,
     required this.createdAt,
+    this.remoteEnabled = true,
+    this.lastSeenAt,
   });
 
   final String deviceId;
@@ -38,11 +40,22 @@ class RemoteDeviceSummary {
   /// First time the desktop was registered — not activity.
   final DateTime? createdAt;
 
+  /// Whether the desktop's 「允许移动设备远程连接」 switch is on.
+  ///
+  /// Missing (an older relay) is treated as enabled: the old relay had no
+  /// switch, so every paired desktop was connectable.
+  final bool remoteEnabled;
+
+  /// Last time the desktop was observed online (`relay_device.last_seen_at`).
+  final DateTime? lastSeenAt;
+
   static RemoteDeviceSummary? tryParse(Object? raw) {
     if (raw is! Map<String, Object?>) return null;
     final deviceId = raw['device_id'];
     if (deviceId is! String || deviceId.isEmpty) return null;
     final createdAt = raw['created_at'];
+    final lastSeenAt = raw['last_seen_at'];
+    final remoteEnabled = raw['remote_enabled'];
     return RemoteDeviceSummary(
       deviceId: deviceId,
       name: raw['name'] is String ? raw['name'] as String : '',
@@ -50,6 +63,8 @@ class RemoteDeviceSummary {
       online: raw['online'] == true,
       pod: raw['pod'] is String ? raw['pod'] as String : null,
       createdAt: createdAt is String ? DateTime.tryParse(createdAt) : null,
+      remoteEnabled: remoteEnabled is bool ? remoteEnabled : true,
+      lastSeenAt: lastSeenAt is String ? DateTime.tryParse(lastSeenAt) : null,
     );
   }
 }
@@ -149,6 +164,106 @@ class RemoteDevicesApi {
         .map(RemoteDeviceSummary.tryParse)
         .whereType<RemoteDeviceSummary>()
         .toList(growable: false);
+  }
+
+  /// `POST /relay/devices/{id}/connect` — one-tap connect, no pairing code.
+  ///
+  /// Uses the same phone-scoped ticket as [list]. A `401` gets one fresh mint
+  /// and one retry, exactly like [list]; every other non-2xx is thrown as a
+  /// [RelayHttpException] so the caller can tell `remote_disabled` (403),
+  /// `device_not_found` (404) and an old relay (404 without a code) apart.
+  Future<ConnectReceipt> connect(
+    String deviceId, {
+    String phoneLabel = '',
+  }) async {
+    final phoneId = await _store.phoneDeviceId();
+    final trace = _uuid.v4();
+    var ticket = await _phoneTicket(phoneId);
+    var reply = await _postConnect(ticket.accessToken, deviceId, phoneLabel, trace);
+    if (reply.statusCode == 401) {
+      FlutterLogger.log(
+        'connect 401, re-minting phone ticket and retrying once trace=$trace',
+        tag: 'RemoteRelay',
+      );
+      await _store.clear(phoneId, role: 'phone');
+      ticket = await _phoneTicket(phoneId);
+      reply = await _postConnect(
+        ticket.accessToken,
+        deviceId,
+        phoneLabel,
+        trace,
+      );
+    }
+    final body = _decode(reply.body);
+    if (reply.statusCode < 200 || reply.statusCode >= 300) {
+      final code = _codeOf(body) ?? 'http_${reply.statusCode}';
+      FlutterLogger.log(
+        'connect http ${reply.statusCode} code=$code trace=$trace',
+        tag: 'RemoteRelay',
+      );
+      throw RelayHttpException(
+        statusCode: reply.statusCode,
+        code: code,
+        message: body['message'] is String ? body['message'] as String : '',
+      );
+    }
+    final id = body['device_id'];
+    if (id is! String || id.isEmpty) {
+      throw const RelayHttpException(
+        statusCode: 200,
+        code: 'malformed_response',
+        message: 'devices/connect returned no device_id',
+      );
+    }
+    final pairedAt = body['paired_at'] ?? body['created_at'];
+    return ConnectReceipt(
+      deviceId: id,
+      deviceName: body['device_name'] is String
+          ? body['device_name'] as String
+          : '',
+      phoneId: body['phone_id'] is String ? body['phone_id'] as String : '',
+      phoneLabel: body['phone_label'] is String
+          ? body['phone_label'] as String
+          : phoneLabel,
+      scopes: (body['scopes'] as List<Object?>? ?? const <Object?>[])
+          .whereType<String>()
+          .toList(growable: false),
+      pairedAt: pairedAt is String
+          ? (DateTime.tryParse(pairedAt)?.toUtc() ??
+                DateTime.fromMillisecondsSinceEpoch(0, isUtc: true))
+          : DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+  }
+
+  Future<_HttpReply> _postConnect(
+    String accessToken,
+    String deviceId,
+    String phoneLabel,
+    String trace,
+  ) async {
+    final uri = RelayEndpoints.connectUri(_tokens.baseUri, deviceId);
+    final label = phoneLabel.trim();
+    try {
+      final request = await _client.postUrl(uri).timeout(timeout);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $accessToken');
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      request.add(utf8.encode(jsonEncode(<String, Object?>{
+        if (label.isNotEmpty) 'phone_label': label,
+      })));
+      final response = await request.close().timeout(timeout);
+      final body = await utf8.decodeStream(response).timeout(timeout);
+      return _HttpReply(response.statusCode, body);
+    } on TimeoutException {
+      FlutterLogger.log('connect timed out trace=$trace', tag: 'RemoteRelay');
+      throw const RemoteDevicesUnavailableException('timeout');
+    } on Exception catch (error) {
+      FlutterLogger.log(
+        'connect network failure ${error.runtimeType} trace=$trace',
+        tag: 'RemoteRelay',
+      );
+      throw RemoteDevicesUnavailableException('network:${error.runtimeType}');
+    }
   }
 
   Future<RelayTicket> _phoneTicket(String phoneId) async {

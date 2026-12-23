@@ -92,6 +92,10 @@ import '../widgets/learning_prompt_sheet.dart';
 import '../widgets/scroll_nav_buttons.dart';
 import '../widgets/message_list_view.dart';
 import '../widgets/chat_input_section.dart';
+import '../../remote/controllers/remote_controller.dart';
+import '../../remote/pages/remote_chat_page.dart';
+import '../../remote/remote_conversation_store.dart';
+import '../../remote/widgets/remote_status_strip.dart';
 import '../widgets/conversation_system_prompt_button.dart';
 import '../widgets/chat_input_overlay_layout.dart';
 import '../widgets/chat_selection_app_bar.dart';
@@ -1187,6 +1191,7 @@ class _HomePageState extends State<HomePage>
         onToggleDrawer: () => _drawerController.toggle(),
         onDismissKeyboard: _controller.dismissKeyboard,
         onSelectConversation: (id) {
+          if (_openRemoteConversationIfNeeded(id)) return;
           _openChatSurface();
           _controller.switchConversationAnimated(id);
         },
@@ -1338,6 +1343,7 @@ class _HomePageState extends State<HomePage>
       onToggleSidebar: _controller.toggleTabletSidebar,
       onSelectConversation: (id) {
         _controller.closeCompactSidebar();
+        if (_openRemoteConversationIfNeeded(id)) return;
         _controller.switchConversationAnimated(id);
       },
       onNewConversation: () async {
@@ -1764,6 +1770,24 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  /// v2 §4.5: a conversation bound to a desktop opens in the remote chat page
+  /// instead of being loaded into the local chat surface.
+  bool _openRemoteConversationIfNeeded(String id) {
+    final conversation = context.read<ChatService>().getConversation(id);
+    if (conversation == null ||
+        !RemoteConversationStore.isRemoteConversation(conversation)) {
+      return false;
+    }
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => RemoteChatPage(conversationId: id),
+        ),
+      ),
+    );
+    return true;
+  }
+
   Widget _buildChatInputBar(BuildContext context, {required bool isTablet}) {
     final conversation = watchComposerConversation(
       context,
@@ -1781,7 +1805,12 @@ class _HomePageState extends State<HomePage>
     final owner = assistants.resolveConversationAssistant(
       conversation?.assistantId,
     );
+    // v2 §6.3: the remote status strip sits right above the input bar; it
+    // collapses to zero height for local conversations. Nullable lookup keeps
+    // Home widget tests without RemoteController working.
+    final remoteController = Provider.of<RemoteController?>(context, listen: false);
     return ChatInputSection(
+      statusBanner: remoteController == null ? null : const RemoteStatusStrip(),
       documentRoute: resolveComposerDocumentRoute(
         context,
         conversation: conversation,

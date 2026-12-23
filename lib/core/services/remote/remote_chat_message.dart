@@ -175,6 +175,7 @@ class RemoteChatMessage {
     required this.text,
     this.streaming = false,
     this.isError = false,
+    this.isSystem = false,
     this.thinking = '',
     this.progress = const <String>[],
     this.tools = const <RemoteToolCall>[],
@@ -193,6 +194,9 @@ class RemoteChatMessage {
 
   /// Rendered distinctly; protocol errors and `relay.error` land here.
   final bool isError;
+
+  /// Centered grey line ("已切换到电脑 …") loaded from a `role='system'` row.
+  final bool isSystem;
 
   /// Model reasoning tokens (`thinking` events) — folded, never the answer.
   final String thinking;
@@ -236,6 +240,7 @@ class RemoteChatMessage {
     text: text ?? this.text,
     streaming: streaming ?? this.streaming,
     isError: isError,
+    isSystem: isSystem,
     thinking: thinking ?? this.thinking,
     progress: progress ?? this.progress,
     tools: tools ?? this.tools,
@@ -447,4 +452,150 @@ extension _AttachmentDetails on RemoteChatAttachment {
         caption: caption ?? this.caption,
         url: url,
       );
+}
+
+// --- local persistence helpers (v2 §4.2) -----------------------------------
+
+/// Part kind of the folded process layer stored beside the answer text.
+///
+/// Read back by this feature only; the local chat renderer never parses it
+/// (an `UnknownPart` round-trips verbatim).
+const String remoteProcessPartKind = 'remote_process';
+
+/// Serialises the non-answer layers of [message] for
+/// `message_parts(kind='remote_process')`. Version 1 (`"v":1`).
+Map<String, Object?> remoteProcessToJson(
+  RemoteChatMessage message, {
+  String turnId = '',
+  String deviceId = '',
+}) => <String, Object?>{
+  'v': 1,
+  'turnId': turnId,
+  'deviceId': deviceId,
+  'status': message.status.name,
+  'thinking': message.thinking,
+  'progress': List<String>.of(message.progress),
+  'tools': <Map<String, Object?>>[
+    for (final tool in message.tools)
+      <String, Object?>{
+        'id': tool.id,
+        'name': tool.name,
+        'summary': tool.summary,
+        'done': tool.done,
+        'resultSummary': tool.resultSummary,
+      },
+  ],
+  'attachments': <Map<String, Object?>>[
+    for (final attachment in message.attachments)
+      <String, Object?>{
+        'filename': attachment.filename,
+        'workspaceId': attachment.workspaceId,
+        'relativePath': attachment.relativePath,
+        'sizeBytes': attachment.sizeBytes,
+        'mimeType': attachment.mimeType,
+        'title': attachment.title,
+        'caption': attachment.caption,
+        'url': attachment.url,
+      },
+  ],
+  'error': message.errorText,
+  'phase': message.phase.name,
+};
+
+/// Rebuilds an assistant bubble from its stored answer [text] and process
+/// [raw] JSON. Unknown shapes degrade to a plain completed answer instead of
+/// throwing, so one corrupt row never blocks opening the conversation.
+RemoteChatMessage remoteMessageFromProcessJson({
+  required String id,
+  required String text,
+  Object? raw,
+  RemoteTurnStatus status = RemoteTurnStatus.completed,
+}) {
+  var resolvedStatus = status;
+  var thinking = '';
+  var errorText = '';
+  var phase = RemoteTurnPhase.writing;
+  var progress = const <String>[];
+  var tools = const <RemoteToolCall>[];
+  var attachments = const <RemoteChatAttachment>[];
+  final map = _asMap(raw);
+  if (map != null) {
+    resolvedStatus = switch (_string(map['status'])) {
+      'streaming' => RemoteTurnStatus.streaming,
+      'cancelled' => RemoteTurnStatus.cancelled,
+      'failed' => RemoteTurnStatus.failed,
+      'completed' => RemoteTurnStatus.completed,
+      _ => resolvedStatus,
+    };
+    thinking = map['thinking'] is String ? map['thinking'] as String : '';
+    errorText = map['error'] is String ? map['error'] as String : '';
+    phase = switch (_string(map['phase'])) {
+      'thinking' => RemoteTurnPhase.thinking,
+      'retrieving' => RemoteTurnPhase.retrieving,
+      'tool' => RemoteTurnPhase.tool,
+      'writing' => RemoteTurnPhase.writing,
+      _ => phase,
+    };
+    final rawProgress = map['progress'];
+    if (rawProgress is List) {
+      progress = <String>[
+        for (final item in rawProgress)
+          if (item is String) item,
+      ];
+    }
+    final rawTools = map['tools'];
+    if (rawTools is List) {
+      tools = <RemoteToolCall>[
+        for (final item in rawTools)
+          if (_asMap(item) case final tool?)
+            RemoteToolCall(
+              id: tool['id'] is String ? tool['id'] as String : '',
+              name: tool['name'] is String ? tool['name'] as String : '',
+              summary: tool['summary'] is String ? tool['summary'] as String : '',
+              done: tool['done'] == true,
+              resultSummary: tool['resultSummary'] is String
+                  ? tool['resultSummary'] as String
+                  : '',
+            ),
+      ];
+    }
+    final rawAttachments = map['attachments'];
+    if (rawAttachments is List) {
+      attachments = <RemoteChatAttachment>[
+        for (final item in rawAttachments)
+          if (_asMap(item) case final file?)
+            RemoteChatAttachment(
+              filename: file['filename'] is String
+                  ? file['filename'] as String
+                  : '',
+              workspaceId: file['workspaceId'] is String
+                  ? file['workspaceId'] as String
+                  : '',
+              relativePath: file['relativePath'] is String
+                  ? file['relativePath'] as String
+                  : '',
+              sizeBytes: _intValue(file['sizeBytes']),
+              mimeType: file['mimeType'] is String
+                  ? file['mimeType'] as String
+                  : '',
+              title: file['title'] is String ? file['title'] as String : '',
+              caption: file['caption'] is String ? file['caption'] as String : '',
+              url: file['url'] is String ? file['url'] as String : '',
+            ),
+      ];
+    }
+  }
+  return RemoteChatMessage(
+    id: id,
+    fromUser: false,
+    text: text,
+    streaming: false,
+    thinking: thinking,
+    progress: List<String>.unmodifiable(progress),
+    tools: List<RemoteToolCall>.unmodifiable(tools),
+    attachments: List<RemoteChatAttachment>.unmodifiable(attachments),
+    status: resolvedStatus,
+    errorText: errorText,
+    phase: phase,
+  );
 }

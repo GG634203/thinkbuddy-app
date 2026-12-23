@@ -19993,17 +19993,17 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      'ThinkBuddy\'yi bu telefondan kendi bilgisayarınızda çalıştırın. Yanıt üretildikçe buraya akar.';
+      'Aynı hesaptaki bilgisayarlarda uzaktan bağlantı açıksa buradan tek dokunuşla bağlanıp telefondan konuşabilirsiniz.';
 
   @override
-  String get remoteDevicesEmptyTitle => 'Eşleştirilmiş bilgisayar yok';
+  String get remoteDevicesEmptyTitle => 'Henüz bağlanacak bilgisayar yok';
 
   @override
   String get remoteDevicesEmptyBody =>
-      'Bilgisayarda aktarıcıyı başlatın, gösterdiği 6 haneli kodu girin.';
+      'Bilgisayarda \"Mobil cihazlardan uzaktan bağlantıya izin ver\" seçeneğini açın; aynı hesaptaki bilgisayarlar burada görünür. Bağlanmak için dokunun.';
 
   @override
-  String get remoteAddDesktop => 'Bilgisayar ekle';
+  String get remoteAddDesktop => 'Yeni bilgisayar bağla';
 
   @override
   String get remotePairingTitle => 'Bilgisayar eşleştir';
@@ -20051,7 +20051,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteStatusRepair =>
-      'Bu bilgisayar bu telefonla eşleştirmeyi kaldırdı. Yeniden eşleştirin.';
+      'Bu bilgisayar bu telefonu kaldırdı. Yeniden bağlanın.';
 
   @override
   String get remoteStatusFailed => 'Bağlantı başarısız';
@@ -20261,4 +20261,72 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get remoteChatToolReadFile => 'Dosya oku';
+
+  @override
+  String get remoteDeviceLocal => 'Bu telefonda sohbet';
+
+  @override
+  String get remoteDeviceSheetTitle => 'Cihaz değiştir';
+
+  @override
+  String get remoteDeviceUseLocal => 'Bu telefonu kullan';
+
+  @override
+  String get remoteDeviceRetryConnect => 'Bağlantıyı yeniden dene';
+
+  @override
+  String get remoteDeviceConnect => 'Bağlan';
+
+  @override
+  String get remoteDeviceConnecting => 'Bağlanıyor';
+
+  @override
+  String get remoteDeviceDisabledNote =>
+      'Bu bilgisayarda uzak bağlantılar kapalı';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return 'Son görülme: $time';
+  }
+
+  @override
+  String get remoteDeviceManage => 'Cihazları yönet';
+
+  @override
+  String get remoteDeviceRefresh => 'Yenile';
+
+  @override
+  String get remoteDeviceClose => 'Kapat';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return '$name cihazına bağlanılıyor…';
+  }
+
+  @override
+  String get remoteStateConnectingHint =>
+      'Bağlanıyor — birazdan gönderebilirsiniz';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name çevrimdışı. Devam etmek için yeniden bağlanın';
+  }
+
+  @override
+  String get remoteStateOfflineHint =>
+      'Bilgisayar çevrimdışı — göndermek için yeniden bağlanın';
+
+  @override
+  String get remoteStateReconnectingStrip =>
+      'Bağlantı kesildi, yeniden bağlanılıyor…';
+
+  @override
+  String get remoteStateReconnectingHint => 'Yeniden bağlanılıyor…';
+
+  @override
+  String get remoteStateFailedHint =>
+      'Bağlantı başarısız. Yeniden deneyin veya bu telefonu kullanın';
+
+  @override
+  String get remoteSwitchedToLocal => 'Bu telefona geçildi';
 }

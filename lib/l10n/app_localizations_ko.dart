@@ -19281,16 +19281,17 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteSectionSubtitle =>
-      '이 휴대폰으로 내 컴퓨터의 ThinkBuddy를 실행합니다. 답변이 생성되는 대로 여기로 전송됩니다.';
+      '같은 계정의 컴퓨터에서 원격 연결을 켜면 여기에서 한 번에 연결해 휴대폰으로 대화할 수 있습니다.';
 
   @override
-  String get remoteDevicesEmptyTitle => '연결된 컴퓨터 없음';
+  String get remoteDevicesEmptyTitle => '연결할 컴퓨터가 아직 없습니다';
 
   @override
-  String get remoteDevicesEmptyBody => '컴퓨터에서 릴레이를 시작한 뒤 표시되는 6자리 코드를 입력하세요.';
+  String get remoteDevicesEmptyBody =>
+      '컴퓨터에서 \'모바일 기기의 원격 연결 허용\'을 켜면 같은 계정의 컴퓨터가 여기에 표시됩니다. 탭하여 연결하세요.';
 
   @override
-  String get remoteAddDesktop => '컴퓨터 추가';
+  String get remoteAddDesktop => '새 컴퓨터 연결';
 
   @override
   String get remotePairingTitle => '컴퓨터 연결';
@@ -19336,7 +19337,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get remoteStatusBlocked => '이 컴퓨터의 휴대폰 자리가 가득 찼습니다(최대 4대).';
 
   @override
-  String get remoteStatusRepair => '이 컴퓨터가 이 휴대폰과의 페어링을 해제했습니다. 다시 페어링하세요.';
+  String get remoteStatusRepair => '이 컴퓨터에서 이 휴대폰을 제거했습니다. 다시 연결하세요.';
 
   @override
   String get remoteStatusFailed => '연결 실패';
@@ -19541,4 +19542,67 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get remoteChatToolReadFile => '파일 읽기';
+
+  @override
+  String get remoteDeviceLocal => '이 휴대폰에서 대화';
+
+  @override
+  String get remoteDeviceSheetTitle => '기기 전환';
+
+  @override
+  String get remoteDeviceUseLocal => '이 휴대폰 사용';
+
+  @override
+  String get remoteDeviceRetryConnect => '연결 재시도';
+
+  @override
+  String get remoteDeviceConnect => '연결';
+
+  @override
+  String get remoteDeviceConnecting => '연결 중';
+
+  @override
+  String get remoteDeviceDisabledNote => '이 컴퓨터에서 원격 연결이 꺼져 있습니다';
+
+  @override
+  String remoteDeviceLastSeen(String time) {
+    return '마지막 온라인: $time';
+  }
+
+  @override
+  String get remoteDeviceManage => '기기 관리';
+
+  @override
+  String get remoteDeviceRefresh => '새로고침';
+
+  @override
+  String get remoteDeviceClose => '닫기';
+
+  @override
+  String remoteStateConnectingStrip(String name) {
+    return '$name에 연결 중…';
+  }
+
+  @override
+  String get remoteStateConnectingHint => '연결 중 — 잠시 후 전송할 수 있습니다';
+
+  @override
+  String remoteStateOfflineStrip(String name) {
+    return '$name이(가) 오프라인입니다. 재연결 후 계속 전송';
+  }
+
+  @override
+  String get remoteStateOfflineHint => '컴퓨터 오프라인 — 재연결 후 전송';
+
+  @override
+  String get remoteStateReconnectingStrip => '연결이 끊어졌습니다. 다시 연결 중…';
+
+  @override
+  String get remoteStateReconnectingHint => '다시 연결 중…';
+
+  @override
+  String get remoteStateFailedHint => '연결 실패. 재시도하거나 이 휴대폰 사용';
+
+  @override
+  String get remoteSwitchedToLocal => '이 휴대폰으로 전환됨';
 }

@@ -147,6 +147,7 @@ import 'core/services/remote/secure_relay_store.dart';
 import 'features/remote/controllers/remote_controller.dart';
 import 'features/remote/pages/remote_chat_page.dart';
 import 'features/remote/pages/remote_devices_page.dart';
+import 'features/remote/remote_conversation_store.dart';
 
 final RouteObserver<ModalRoute<dynamic>> routeObserver =
     RouteObserver<ModalRoute<dynamic>>();
@@ -1097,19 +1098,48 @@ class MyApp extends StatelessWidget {
                 platformToken: currentPlatformAccessToken,
               ),
               repository: remote,
+              conversations: RemoteConversationStore(
+                repository: databaseLease.chatRepository,
+              ),
             );
-            // Tap on the ongoing remote notification opens the chat page of
-            // the active desktop (or the devices list when nothing is paired).
+            // Tap on the ongoing remote notification opens the active remote
+            // conversation: the bound one when there is one, otherwise a new
+            // conversation on the active (or first paired) desktop, otherwise
+            // the device list.
             Future<void> openFromNotification() async {
-              final desktop = await controller.activeDesktopForNotification();
               final nav = rootNavigatorKey.currentState;
               if (nav == null) return;
+              final activeConversation = controller.activeConversationId;
+              if (activeConversation != null) {
+                nav.push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        RemoteChatPage(conversationId: activeConversation),
+                  ),
+                );
+                return;
+              }
+              final desktop = await controller.activeDesktopForNotification();
               if (desktop == null) {
                 nav.push(
                   MaterialPageRoute(builder: (_) => const RemoteDevicesPage()),
                 );
+                return;
+              }
+              final conversationId = await controller.switchTo(
+                desktop.deviceId,
+              );
+              final navAfter = rootNavigatorKey.currentState;
+              if (navAfter == null) return;
+              if (conversationId != null) {
+                navAfter.push(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        RemoteChatPage(conversationId: conversationId),
+                  ),
+                );
               } else {
-                nav.push(
+                navAfter.push(
                   MaterialPageRoute(
                     builder: (_) => RemoteChatPage(desktop: desktop),
                   ),

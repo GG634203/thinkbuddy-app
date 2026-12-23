@@ -25680,7 +25680,6 @@
   "@signInBrowserUnavailable": {
     "description": "Sign-in error shown when this device has no browser that can display the account authorization page."
   },
-
   "accountPageTitle": "Account",
   "@accountPageTitle": {
     "description": "Title of the ThinkBuddy account page reachable from settings."
@@ -25798,10 +25797,10 @@
     "description": "Name of the workspace created automatically on first launch so document tools have somewhere to write. Editable by the user afterwards."
   },
   "remoteTitle": "Remote computer",
-  "remoteSectionSubtitle": "Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.",
-  "remoteDevicesEmptyTitle": "No paired computers",
-  "remoteDevicesEmptyBody": "Start the relay on your computer, then enter the 6-digit code it shows.",
-  "remoteAddDesktop": "Add computer",
+  "remoteSectionSubtitle": "Computers signed in to the same account with remote access enabled can be connected here with one tap.",
+  "remoteDevicesEmptyTitle": "No computers to connect yet",
+  "remoteDevicesEmptyBody": "Turn on \"Allow remote connections from mobile devices\" on your computer, then devices signed in to the same account appear here. Tap to connect.",
+  "remoteAddDesktop": "Connect a computer",
   "remotePairingTitle": "Pair a computer",
   "remotePairingCodeLabel": "6-digit code",
   "remotePairingPhoneLabel": "Name for this phone",
@@ -25816,7 +25815,7 @@
   "remoteStatusOffline": "Computer offline",
   "remoteStatusRetrying": "Connection lost, retrying…",
   "remoteStatusBlocked": "This computer already has the maximum number of phones connected.",
-  "remoteStatusRepair": "This computer removed the pairing with this phone. Pair it again.",
+  "remoteStatusRepair": "This computer removed this phone. Reconnect to continue.",
   "remoteStatusFailed": "Connection failed",
   "remoteSignInRequired": "Sign in to your ThinkBuddy account first.",
   "remoteUnpair": "Unpair",
@@ -26151,5 +26150,33 @@
   "remoteChatToolReadFile": "Read file",
   "@remoteChatToolReadFile": {
     "description": "Friendly name of the workspace_read tool."
-  }
+  },
+  "remoteDeviceLocal": "Chat on this phone",
+  "remoteDeviceSheetTitle": "Switch device",
+  "remoteDeviceUseLocal": "Use this phone",
+  "remoteDeviceRetryConnect": "Retry connection",
+  "remoteDeviceConnect": "Connect",
+  "remoteDeviceConnecting": "Connecting",
+  "remoteDeviceDisabledNote": "Remote connections are off on this computer",
+  "remoteDeviceLastSeen": "Last seen: {time}",
+  "@remoteDeviceLastSeen": {
+    "placeholders": {"time": {"type": "String"}}
+  },
+  "remoteDeviceManage": "Manage devices",
+  "remoteDeviceRefresh": "Refresh",
+  "remoteDeviceClose": "Close",
+  "remoteStateConnectingStrip": "Connecting to {name}…",
+  "@remoteStateConnectingStrip": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "remoteStateConnectingHint": "Connecting — you can send in a moment",
+  "remoteStateOfflineStrip": "{name} is offline. Reconnect to keep sending",
+  "@remoteStateOfflineStrip": {
+    "placeholders": {"name": {"type": "String"}}
+  },
+  "remoteStateOfflineHint": "Computer offline — reconnect to send",
+  "remoteStateReconnectingStrip": "Connection lost, reconnecting…",
+  "remoteStateReconnectingHint": "Reconnecting…",
+  "remoteStateFailedHint": "Connection failed. Retry or use this phone",
+  "remoteSwitchedToLocal": "Switched to this phone"
 }

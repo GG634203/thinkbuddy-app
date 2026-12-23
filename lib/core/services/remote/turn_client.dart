@@ -127,6 +127,9 @@ sealed class RemoteInboundFrame {
               ? decoded['message'] as String
               : '',
           retryable: decoded['retryable'] == true,
+          clientSubmissionId: decoded['client_submission_id'] is String
+              ? decoded['client_submission_id'] as String
+              : '',
         );
       case RelayFrameTypes.pong:
         return RemotePongFrame(json: decoded);
@@ -189,11 +192,18 @@ final class RemoteProtocolErrorFrame extends RemoteInboundFrame {
     required this.errorCode,
     required this.message,
     required this.retryable,
+    this.clientSubmissionId = '',
   });
 
   final String errorCode;
   final String message;
   final bool retryable;
+
+  /// `client_submission_id` echoed by the desktop for a rejected `start_turn`.
+  ///
+  /// Empty from an older desktop: the caller then falls back to "render only
+  /// while a submission is pending" instead of dropping the error.
+  final String clientSubmissionId;
 }
 
 final class RemotePongFrame extends RemoteInboundFrame {

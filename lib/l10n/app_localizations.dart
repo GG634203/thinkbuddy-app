@@ -34635,25 +34635,25 @@ abstract class AppLocalizations {
   /// One-line explanation under the remote computers list title.
   ///
   /// In en, this message translates to:
-  /// **'Run ThinkBuddy on your own computer from this phone. The answer streams back here as it is written.'**
+  /// **'Computers signed in to the same account with remote access enabled can be connected here with one tap.'**
   String get remoteSectionSubtitle;
 
   /// Empty state title on the remote computers page.
   ///
   /// In en, this message translates to:
-  /// **'No paired computers'**
+  /// **'No computers to connect yet'**
   String get remoteDevicesEmptyTitle;
 
   /// Empty state body telling the user to read the 6-digit code from the PC.
   ///
   /// In en, this message translates to:
-  /// **'Start the relay on your computer, then enter the 6-digit code it shows.'**
+  /// **'Turn on \"Allow remote connections from mobile devices\" on your computer, then devices signed in to the same account appear here. Tap to connect.'**
   String get remoteDevicesEmptyBody;
 
   /// Button and app-bar action that opens the pairing form.
   ///
   /// In en, this message translates to:
-  /// **'Add computer'**
+  /// **'Connect a computer'**
   String get remoteAddDesktop;
 
   /// Title of the pairing page.
@@ -34743,7 +34743,7 @@ abstract class AppLocalizations {
   /// Banner shown when the pairing was revoked (4003).
   ///
   /// In en, this message translates to:
-  /// **'This computer removed the pairing with this phone. Pair it again.'**
+  /// **'This computer removed this phone. Reconnect to continue.'**
   String get remoteStatusRepair;
 
   /// Connection status after a failed attempt.
@@ -35135,6 +35135,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read file'**
   String get remoteChatToolReadFile;
+
+  /// No description provided for @remoteDeviceLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat on this phone'**
+  String get remoteDeviceLocal;
+
+  /// No description provided for @remoteDeviceSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch device'**
+  String get remoteDeviceSheetTitle;
+
+  /// No description provided for @remoteDeviceUseLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this phone'**
+  String get remoteDeviceUseLocal;
+
+  /// No description provided for @remoteDeviceRetryConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry connection'**
+  String get remoteDeviceRetryConnect;
+
+  /// No description provided for @remoteDeviceConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get remoteDeviceConnect;
+
+  /// No description provided for @remoteDeviceConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get remoteDeviceConnecting;
+
+  /// No description provided for @remoteDeviceDisabledNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote connections are off on this computer'**
+  String get remoteDeviceDisabledNote;
+
+  /// No description provided for @remoteDeviceLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen: {time}'**
+  String remoteDeviceLastSeen(String time);
+
+  /// No description provided for @remoteDeviceManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage devices'**
+  String get remoteDeviceManage;
+
+  /// No description provided for @remoteDeviceRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get remoteDeviceRefresh;
+
+  /// No description provided for @remoteDeviceClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get remoteDeviceClose;
+
+  /// No description provided for @remoteStateConnectingStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {name}…'**
+  String remoteStateConnectingStrip(String name);
+
+  /// No description provided for @remoteStateConnectingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting — you can send in a moment'**
+  String get remoteStateConnectingHint;
+
+  /// No description provided for @remoteStateOfflineStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is offline. Reconnect to keep sending'**
+  String remoteStateOfflineStrip(String name);
+
+  /// No description provided for @remoteStateOfflineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Computer offline — reconnect to send'**
+  String get remoteStateOfflineHint;
+
+  /// No description provided for @remoteStateReconnectingStrip.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost, reconnecting…'**
+  String get remoteStateReconnectingStrip;
+
+  /// No description provided for @remoteStateReconnectingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get remoteStateReconnectingHint;
+
+  /// No description provided for @remoteStateFailedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection failed. Retry or use this phone'**
+  String get remoteStateFailedHint;
+
+  /// No description provided for @remoteSwitchedToLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to this phone'**
+  String get remoteSwitchedToLocal;
 }
 
 class _AppLocalizationsDelegate

@@ -19,8 +19,12 @@ import 'package:Kelivo/theme/app_semantic_colors.dart';
 
 import '../controllers/remote_controller.dart';
 import '../remote_file_download.dart';
+import '../remote_navigation.dart';
+import '../remote_open.dart';
+import '../widgets/remote_device_capsule.dart';
+import '../widgets/remote_device_palette.dart';
+import '../widgets/remote_status_strip.dart';
 import 'remote_files_page.dart';
-import 'remote_pairing_page.dart';
 
 /// Banner line for the remote chat page, extracted so the precedence rules are
 /// testable without a widget tree (M5-4 regression).
@@ -54,9 +58,14 @@ String? remoteChatBannerText(
 /// conversation), so a process restart shows the tail of the running answer
 /// from `last_seq + 1` — which is what the acceptance criterion asks for.
 class RemoteChatPage extends StatefulWidget {
-  const RemoteChatPage({super.key, required this.desktop});
+  const RemoteChatPage({super.key, this.conversationId, this.desktop})
+    : assert(conversationId != null || desktop != null);
 
-  final PairedDesktop desktop;
+  /// Locally stored remote conversation (v2 §4.5). Preferred entry.
+  final String? conversationId;
+
+  /// Legacy device-scoped entry (notification/test path without a store).
+  final PairedDesktop? desktop;
 
   @override
   State<RemoteChatPage> createState() => _RemoteChatPageState();
@@ -67,6 +76,9 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
   final ScrollController _scrollCtl = ScrollController();
   RemoteController? _controller;
   int _lastMessageCount = 0;
+  String? _conversationId;
+  String? _deviceId;
+  String? _deviceName;
 
   /// User-chosen fold state of each bubble's process section, by message id.
   /// Kept here (not in the bubble) so streaming rebuilds cannot reset it.
@@ -86,14 +98,49 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     super.initState();
     final controller = context.read<RemoteController>();
     _controller = controller;
+    _conversationId = widget.conversationId;
+    _deviceId = widget.desktop?.deviceId;
+    _deviceName = widget.desktop?.displayName;
     // A chat page opened straight from the ongoing notification never visits
-    // the devices page, so `start()` has not run yet: without mirroring the
-    // session here the page would render its first frame ("电脑离线" while
-    // idle) and never rebuild when the socket connects. `start()` is
-    // idempotent, so calling it on every entry is safe.
+    // the devices page, so `start()` has not run yet: mirroring the session
+    // here keeps the first frame and later socket updates in sync.
     controller.start();
-    // Dial on entry: the devices page has no socket of its own.
-    unawaited(controller.open(widget.desktop));
+    final conversationId = _conversationId;
+    if (conversationId != null) {
+      unawaited(_openStoredConversation(controller, conversationId));
+    } else {
+      // Device-scoped fallback: dial on entry.
+      unawaited(controller.open(widget.desktop!));
+    }
+  }
+
+  Future<void> _openStoredConversation(
+    RemoteController controller,
+    String conversationId,
+  ) async {
+    final info = await controller.conversationInfo(conversationId);
+    if (mounted && info != null) {
+      setState(() {
+        _deviceId = info.deviceId;
+        _deviceName = info.deviceName;
+      });
+    }
+    final opened = await controller.openConversation(conversationId);
+    if (!mounted) return;
+    if (!opened) {
+      // The row was deleted (or is a local conversation): nothing to show.
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final infoAfter = await controller.conversationInfo(conversationId);
+    if (mounted && infoAfter != null) {
+      setState(() {
+        _deviceId = infoAfter.deviceId;
+        if (infoAfter.deviceName.isNotEmpty) {
+          _deviceName = infoAfter.deviceName;
+        }
+      });
+    }
   }
 
   @override
@@ -107,7 +154,11 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     }
     _downloadClients.clear();
     // One socket at a time; leaving the page must not keep a phone slot busy.
-    unawaited(_controller?.closeSocket() ?? Future<void>.value());
+    // `leaveConversation` also persists a still-streaming answer as cancelled.
+    unawaited(
+      _controller?.leaveConversation(conversationId: _conversationId) ??
+          Future<void>.value(),
+    );
     _inputCtl.dispose();
     _scrollCtl.dispose();
     super.dispose();
@@ -146,7 +197,8 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     final virtualPath = attachment.virtualPath;
     if (virtualPath == null) return;
     final session = context.read<RemoteController>().session;
-    final deviceId = widget.desktop.deviceId;
+    final deviceId = _deviceId;
+    if (deviceId == null) return;
     final expectedTotal = attachment.sizeBytes > 0
         ? attachment.sizeBytes
         : null;
@@ -289,22 +341,17 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
   }
 
   Future<void> _openFiles() async {
+    final deviceId = _deviceId;
+    if (deviceId == null) return;
+    final controller = context.read<RemoteController>();
+    final desktop = controller.desktopById(deviceId) ?? widget.desktop;
+    if (!mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => RemoteFilesPage(desktop: widget.desktop),
+        builder: (_) =>
+            RemoteFilesPage(deviceId: deviceId, desktop: desktop),
       ),
     );
-  }
-
-  /// Revoked pairing: send the user to the pairing form; when a computer is
-  /// paired again the chat page immediately re-dials it.
-  Future<void> _repairPairing() async {
-    final controller = context.read<RemoteController>();
-    final desktop = await Navigator.of(context).push<PairedDesktop>(
-      MaterialPageRoute(builder: (_) => const RemotePairingPage()),
-    );
-    if (desktop == null || !mounted) return;
-    await controller.open(desktop);
   }
 
   Future<void> _send() async {
@@ -325,16 +372,22 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     final cs = Theme.of(context).colorScheme;
     final controller = context.watch<RemoteController>();
     final session = controller.session;
+    final width = MediaQuery.sizeOf(context).width;
 
     final messages = session.messages;
     if (messages.length != _lastMessageCount) {
       _lastMessageCount = messages.length;
       _scrollToBottomSoon();
     }
-    final bannerText = _bannerText(l10n, session);
-    final needsRepairing = session.needsRepairing;
-    final retryable =
-        session.isBlocked || session.state == RemoteConnState.failed;
+    final viewState = remoteViewStateOf(session, deviceId: _deviceId);
+    final hint =
+        remoteInputHintFor(l10n, viewState) ?? l10n.remoteChatInputHint;
+    // §6.1: sending is only allowed while the computer is online; the draft is
+    // never cleared by a state change, the field stays editable.
+    final canSend = viewState == RemoteViewState.online && session.canSend;
+    final turnInFlight =
+        session.state == RemoteConnState.ready && !session.canSend;
+    final deviceName = _resolvedDeviceName(controller);
 
     return Scaffold(
       appBar: AppBar(
@@ -347,22 +400,15 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
             onTap: () => Navigator.of(context).maybePop(),
           ),
         ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.desktop.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            Text(
-              _statusLabel(l10n, session),
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-            ),
-          ],
-        ),
+        title: Text(deviceName, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          // §6.3: the capsule is the single device switch entry, first in the
+          // AppBar actions; it carries the dot *and* the status text.
+          RemoteDeviceCapsule(
+            deviceId: _deviceId,
+            deviceName: deviceName,
+            onTap: _openDeviceSheet,
+          ),
           // The single entry point to the file browser (M3): files belong to
           // one desktop, so it lives on that desktop's chat page.
           IosIconButton(
@@ -372,7 +418,7 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
             tooltip: l10n.remoteFilesOpen,
             onTap: _openFiles,
           ),
-          if (session.pod != null)
+          if (session.pod != null && width >= 560)
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Center(
@@ -382,25 +428,11 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
                 ),
               ),
             ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
-          if (bannerText != null)
-            _Banner(
-              text: bannerText,
-              onRetry: needsRepairing
-                  ? _repairPairing
-                  : retryable
-                  ? controller.retry
-                  : null,
-              retryLabel: needsRepairing
-                  ? l10n.remoteRepairAction
-                  : l10n.remoteRetry,
-              tone: session.isBlocked || needsRepairing
-                  ? _BannerTone.warning
-                  : _BannerTone.error,
-            ),
           Expanded(
             child: messages.isEmpty
                 ? _EmptyChat(text: l10n.remoteChatEmptyTitle)
@@ -425,12 +457,17 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
                     },
                   ),
           ),
+          RemoteStatusStrip(
+            deviceId: _deviceId,
+            deviceName: _deviceName,
+            onUseLocal: () => switchToLocalConversation(context),
+            onRetry: controller.retry,
+          ),
           _Composer(
             controller: _inputCtl,
-            hint: l10n.remoteChatInputHint,
-            enabled: session.canSend,
-            turnInFlight:
-                !session.canSend && session.state == RemoteConnState.ready,
+            hint: hint,
+            enabled: canSend,
+            turnInFlight: turnInFlight,
             onSend: _send,
             onCancel: controller.cancelTurn,
             cancelLabel: l10n.remoteChatCancel,
@@ -440,31 +477,22 @@ class _RemoteChatPageState extends State<RemoteChatPage> {
     );
   }
 
-  String _statusLabel(AppLocalizations l10n, RemoteSessionService session) {
-    if (session.isBlocked) return l10n.remoteStatusBlocked;
-    if (session.needsRepairing) return l10n.remoteStatusRepair;
-    return switch (session.state) {
-      RemoteConnState.ready =>
-        session.desktopOnline
-            ? l10n.remoteStatusReady
-            : l10n.remoteStatusOffline,
-      RemoteConnState.draining => l10n.remoteStatusOffline,
-      RemoteConnState.backoff => l10n.remoteStatusRetrying,
-      RemoteConnState.failed => l10n.remoteStatusFailed,
-      RemoteConnState.idle => l10n.remoteStatusOffline,
-      _ => l10n.remoteStatusConnecting,
-    };
+  String _resolvedDeviceName(RemoteController controller) {
+    final name = _deviceName;
+    if (name != null && name.isNotEmpty) return name;
+    final deviceId = _deviceId;
+    if (deviceId == null) return '电脑';
+    return controller.desktopById(deviceId)?.displayName ?? '电脑';
   }
 
-  String? _bannerText(AppLocalizations l10n, RemoteSessionService session) =>
-      remoteChatBannerText(
-        l10n,
-        isBlocked: session.isBlocked,
-        needsRepairing: session.needsRepairing,
-        state: session.state,
-        desktopOnline: session.desktopOnline,
-        lastError: session.lastError,
-      );
+  Future<void> _openDeviceSheet() async {
+    if (_deviceId == null) return;
+    await showRemoteDeviceSheet(
+      context,
+      currentDeviceId: _deviceId,
+      replaceCurrent: true,
+    );
+  }
 }
 
 enum _AttachmentPhase { idle, running, saved, failed }
@@ -509,6 +537,23 @@ class _Bubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final colors = context.appColors;
+    if (message.isSystem) {
+      // "已切换到电脑 xxx" divider line, centered and quiet.
+      return Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 10),
+        child: Center(
+          child: Text(
+            message.text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.35,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
     final fromUser = message.fromUser;
     final background = message.isError
         ? cs.errorContainer
@@ -1278,64 +1323,6 @@ class _EmptyChat extends StatelessWidget {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-enum _BannerTone { warning, error }
-
-class _Banner extends StatelessWidget {
-  const _Banner({
-    required this.text,
-    required this.tone,
-    this.onRetry,
-    this.retryLabel,
-  });
-
-  final String text;
-  final _BannerTone tone;
-  final Future<void> Function()? onRetry;
-  final String? retryLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final colors = context.appColors;
-    final background = tone == _BannerTone.warning
-        ? colors.warningContainer
-        : cs.errorContainer;
-    final foreground = tone == _BannerTone.warning
-        ? colors.onWarningContainer
-        : cs.onErrorContainer;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-      color: background,
-      child: Row(
-        children: [
-          Icon(Lucide.CircleAlert, size: 15, color: foreground),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(fontSize: 12, height: 1.35, color: foreground),
-            ),
-          ),
-          if (onRetry != null)
-            TextButton(
-              onPressed: () => onRetry!(),
-              child: Text(
-                retryLabel ?? 'retry',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: AppFontWeights.semibold,
-                  color: foreground,
-                ),
-              ),
-            ),
         ],
       ),
     );

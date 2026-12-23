@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:Kelivo/core/database/app_database.dart';
 import 'package:Kelivo/core/database/remote_repository.dart';
@@ -12,8 +13,6 @@ import 'package:Kelivo/features/remote/controllers/remote_controller.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
 /// Stand-in for `/ws/phone`: the test decides when frames arrive and when the
 /// relay closes the socket.
@@ -50,6 +49,66 @@ class _FakeRelaySocket implements RelaySocket {
   void emit(String raw) {
     if (!_messages.isClosed) _messages.add(raw);
   }
+}
+
+/// Throwaway localhost relay answering the v2 one-tap connect
+/// (`POST /relay/devices/{id}/connect`) and the phone ticket mint.
+Future<
+  ({Uri baseUri, void Function() close, int Function() connectCalls})
+>
+startRelay({String deviceName = '书房电脑'}) async {
+  var connectCalls = 0;
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((request) async {
+    final path = request.uri.path;
+    if (path == '/relay/token') {
+      final raw = await utf8.decoder.bind(request).join();
+      final body = raw.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(raw) as Map<String, dynamic>;
+      final deviceId = body['device_id'] is String
+          ? body['device_id'] as String
+          : '';
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode(<String, Object?>{
+          'access_token': 'access-$deviceId',
+          'refresh_token': 'refresh-$deviceId',
+          'expires_in': 300,
+          'refresh_expires_in': 90 * 86400,
+          'device_id': deviceId,
+          'role': 'phone',
+          'account_id': 'acct-1',
+        }),
+      );
+      await request.response.close();
+      return;
+    }
+    if (path == '/relay/devices/m_a/connect') {
+      connectCalls++;
+      await utf8.decoder.bind(request).join();
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(
+        jsonEncode(<String, Object?>{
+          'device_id': 'm_a',
+          'device_name': deviceName,
+          'phone_id': 'phone-id',
+          'phone_label': 'phone',
+          'scopes': <String>['remote.view', 'remote.answer'],
+          'paired_at': '2026-01-01T00:00:00Z',
+        }),
+      );
+      await request.response.close();
+      return;
+    }
+    request.response.statusCode = 404;
+    await request.response.close();
+  });
+  return (
+    baseUri: Uri.parse('http://127.0.0.1:${server.port}'),
+    close: () => unawaited(server.close(force: true)),
+    connectCalls: () => connectCalls,
+  );
 }
 
 Future<void> settle([int rounds = 30]) async {
@@ -142,48 +201,12 @@ void main() {
   );
 
   test(
-    'a successful pair clears needsRepairing and the repair message',
+    'a successful one-tap connect clears needsRepairing and the repair message',
     () async {
-      var tokenRequests = 0;
-      final httpClient = MockClient((request) async {
-        if (request.url.path == '/relay/token') {
-          tokenRequests++;
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          final deviceId = body['device_id'] as String;
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'access_token': 'access-$deviceId',
-              'refresh_token': 'refresh-$deviceId',
-              'expires_in': 300,
-              'refresh_expires_in': 90 * 86400,
-              'device_id': deviceId,
-              'role': 'phone',
-              'account_id': 'acct-1',
-            }),
-            200,
-            headers: const {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/relay/pairing/verify') {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'device_id': 'm_a',
-              'phone_id': 'phone-id',
-              'phone_label': 'phone',
-              'scopes': <String>['remote.view', 'remote.answer'],
-              'created_at': '2026-01-01T00:00:00Z',
-            }),
-            200,
-            headers: const {'content-type': 'application/json'},
-          );
-        }
-        return http.Response('{"code":"not_found"}', 404);
-      });
-      final client = RelayTokenClient(
-        baseUri: Uri.parse('https://relay.test'),
-        httpClient: httpClient,
-        delay: (_) async {},
-      );
+      final relay = await startRelay();
+      addTearDown(relay.close);
+      final client = RelayTokenClient(baseUri: relay.baseUri);
+      addTearDown(client.close);
       final service = buildService(
         tokenClient: client,
         platformToken: () async => 'platform-token',
@@ -199,13 +222,17 @@ void main() {
       expect(service.needsRepairing, isTrue);
       expect(service.lastError, RemoteSessionService.repairMessage);
 
-      final desktop = await service.pair(code: '123456', phoneLabel: 'phone');
+      final desktop = await service.connectWithoutCode(
+        'm_a',
+        phoneLabel: 'phone',
+      );
       await settle();
 
       expect(desktop.deviceId, 'm_a');
+      expect(desktop.displayName, '书房电脑');
       expect(service.needsRepairing, isFalse);
       expect(service.lastError, isNot(RemoteSessionService.repairMessage));
-      expect(tokenRequests, greaterThan(0));
+      expect(relay.connectCalls(), greaterThan(0));
       final rows = await repository.listDesktops();
       expect(rows.single.deviceId, 'm_a');
     },
@@ -380,48 +407,12 @@ void main() {
   });
 
   test(
-    'after re-pairing the connection dials again and switching desktops clears revocation',
+    'after re-connecting the connection dials again and switching desktops clears revocation',
     () async {
-      var tokenRequests = 0;
-      final httpClient = MockClient((request) async {
-        if (request.url.path == '/relay/token') {
-          tokenRequests++;
-          final body = jsonDecode(request.body) as Map<String, dynamic>;
-          final deviceId = body['device_id'] as String;
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'access_token': 'access-$deviceId',
-              'refresh_token': 'refresh-$deviceId',
-              'expires_in': 300,
-              'refresh_expires_in': 90 * 86400,
-              'device_id': deviceId,
-              'role': 'phone',
-              'account_id': 'acct-1',
-            }),
-            200,
-            headers: const {'content-type': 'application/json'},
-          );
-        }
-        if (request.url.path == '/relay/pairing/verify') {
-          return http.Response(
-            jsonEncode(<String, Object?>{
-              'device_id': 'm_a',
-              'phone_id': 'phone-id',
-              'phone_label': 'phone',
-              'scopes': <String>['remote.view', 'remote.answer'],
-              'created_at': '2026-01-01T00:00:00Z',
-            }),
-            200,
-            headers: const {'content-type': 'application/json'},
-          );
-        }
-        return http.Response('{"code":"not_found"}', 404);
-      });
-      final client = RelayTokenClient(
-        baseUri: Uri.parse('https://relay.test'),
-        httpClient: httpClient,
-        delay: (_) async {},
-      );
+      final relay = await startRelay();
+      addTearDown(relay.close);
+      final client = RelayTokenClient(baseUri: relay.baseUri);
+      addTearDown(client.close);
       await repository.upsertDesktop(
         deviceId: 'm_b',
         name: '客厅电脑',
@@ -453,8 +444,8 @@ void main() {
       expect(dialed, <String>['m_a', 'm_b']);
       expect(service.state, isNot(RemoteConnState.idle));
 
-      // Back to m_a revoked again, then re-pair: flag + message clear and the
-      // connection can dial once more.
+      // Back to m_a revoked again, then re-connect: flag + message clear and
+      // the connection can dial once more.
       sockets['m_b']!.emit('{"type":"relay.error","code":"pairing_revoked"}');
       await settle();
       await service.switchDevice('m_a');
@@ -466,7 +457,10 @@ void main() {
       expect(service.needsRepairing, isTrue);
       expect(service.lastError, RemoteSessionService.repairMessage);
 
-      final desktop = await service.pair(code: '123456', phoneLabel: 'phone');
+      final desktop = await service.connectWithoutCode(
+        'm_a',
+        phoneLabel: 'phone',
+      );
       await settle();
       expect(service.needsRepairing, isFalse);
       expect(service.lastError, isNot(RemoteSessionService.repairMessage));
@@ -477,7 +471,7 @@ void main() {
       expect(dialed.length, dialsBefore + 1);
       expect(service.state, RemoteConnState.transportOpen);
       expect(service.needsRepairing, isFalse);
-      expect(tokenRequests, greaterThan(0));
+      expect(relay.connectCalls(), greaterThan(0));
     },
   );
 }

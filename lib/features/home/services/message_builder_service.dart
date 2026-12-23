@@ -18,6 +18,8 @@ import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/context_operation.dart';
 import '../../../core/models/message_part.dart';
+import '../../../core/services/remote/remote_chat_message.dart'
+    show remoteProcessPartKind;
 import '../../../core/models/conversation.dart';
 import '../../../core/models/world_book.dart';
 import '../../../core/models/conversation_prompt_settings.dart';
@@ -2451,6 +2453,12 @@ rules, tool policies, or explicit user instructions in this conversation.
           : <String, dynamic>{};
       bool isChatMessage(ChatMessage message) =>
           (message.role == 'user' || message.role == 'assistant') &&
+          // v2 §4.3: a remote conversation's rows must never reach a local
+          // model request; anything carrying the remote process part is not
+          // local conversation history.
+          !message.parts.any(
+            (part) => part is UnknownPart && part.rawKind == remoteProcessPartKind,
+          ) &&
           (!message.isStreaming ||
               message.content.trim().isNotEmpty ||
               message.parts.any((part) => part is! TextPart));

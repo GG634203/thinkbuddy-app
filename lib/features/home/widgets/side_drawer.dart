@@ -46,11 +46,13 @@ import '../../../desktop/menu_anchor.dart';
 import '../../../shared/widgets/emoji_text.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../../core/providers/tag_provider.dart';
+import '../../../core/models/conversation.dart';
 import '../../assistant/widgets/assistant_select_sheet.dart';
 import '../../../desktop/hotkeys/sidebar_tab_bus.dart';
 import '../../../desktop/desktop_settings_navigation_bus.dart';
 import 'dart:async';
 import '../../chat/widgets/context_compression_status.dart';
+import '../../remote/remote_conversation_store.dart';
 import '../../search/pages/conversation_search_page.dart';
 import '../controllers/chat_actions.dart';
 import '../utils/model_display_helper.dart';
@@ -3321,15 +3323,22 @@ class _ChatTileState extends State<_ChatTile> {
                       ),
                     ),
                     Expanded(
-                      child: Text(
-                        widget.chat.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: _isDesktop ? 14 : 15,
-                          color: widget.textColor,
-                          fontWeight: AppFontWeights.regular,
-                        ),
+                      child: Row(
+                        children: [
+                          _buildRemoteDeviceTag(context),
+                          Expanded(
+                            child: Text(
+                              widget.chat.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: _isDesktop ? 14 : 15,
+                                color: widget.textColor,
+                                fontWeight: AppFontWeights.regular,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (context.select<ChatService, bool>(
@@ -3361,6 +3370,40 @@ class _ChatTileState extends State<_ChatTile> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// v2 §4.5: `💻 {deviceName}` label on rows bound to a computer.
+  Widget _buildRemoteDeviceTag(BuildContext context) {
+    final conversation = context.select<ChatService, Conversation?>(
+      (service) => service.getConversation(widget.chat.id),
+    );
+    if (conversation == null ||
+        !RemoteConversationStore.isRemoteConversation(conversation)) {
+      return const SizedBox.shrink();
+    }
+    final cs = Theme.of(context).colorScheme;
+    final raw = conversation.extras[RemoteConversationStore.deviceNameKey];
+    final name = raw is String ? raw.trim() : '';
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.only(right: 5),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Lucide.Monitor, size: 12, color: cs.onSurfaceVariant),
+          const SizedBox(width: 2),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 72),
+            child: Text(
+              name.isEmpty ? l10n.remoteTitle : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }
