@@ -1,0 +1,26 @@
+{
+  "zh": [
+    {
+      "title": "1.0.2 更新",
+      "items": [
+        "手机遥控电脑全新升级：免验证码一键连接，设备状态胶囊实时显示连接状态",
+        "远程对话支持流式分层展示：思考与工具过程可折叠，正文更清晰",
+        "远程对话中生成的文档、图片可直接点击下载到手机",
+        "修复同一台电脑在设备列表重复显示两台的问题",
+        "修复部分文件下载失败与配对失效后无法重连的问题；遥控相关文案统一为 ThinkBuddy"
+      ]
+    }
+  ],
+  "en": [
+    {
+      "title": "What's new in 1.0.2",
+      "items": [
+        "Phone remote control upgraded: connect to a computer with one tap, no verification code, and a live device status capsule",
+        "Remote chats now separate the answer from folded thinking/tool steps for a clearer view",
+        "Documents and images generated in a remote chat can be downloaded to the phone with one tap",
+        "Fixed a computer being listed twice in the device list",
+        "Fixed some file downloads failing and the inability to reconnect after a pairing is revoked; unified ThinkBuddy wording in remote screens"
+      ]
+    }
+  ]
+}
